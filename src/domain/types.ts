@@ -1,0 +1,235 @@
+import type Big from 'big.js';
+
+export type ID = string;
+export type ISODate = string; // 'YYYY-MM-DD'
+export type CurrencyCode = string; // ISO 4217 uppercase, e.g. 'SGD', 'MYR', 'VND'
+export type HomeCurrency = 'SGD' | 'MYR';
+export type DecimalString = string; // big.js-parsable decimal string
+export type Minor = number; // integer minor units (e.g. SGD 12.34 -> 1234, VND 55000 -> 55000)
+
+export type TripStatus = 'planned' | 'ongoing' | 'done';
+
+export type CategoryId =
+  | 'flights'
+  | 'accommodation'
+  | 'transport'
+  | 'food'
+  | 'activities'
+  | 'shopping'
+  | 'gifts'
+  | 'connectivity'
+  | 'fees'
+  | 'misc';
+
+export type ComputedBucket =
+  | 'unlogged'
+  | 'leftover'
+  | 'unsettledGroup'
+  | 'settlementAdjustment';
+
+export interface Trip {
+  id: ID;
+  name: string;
+  emoji?: string;
+  places?: string[]; // optional route/cities, e.g. ['Kunming', 'Dali', 'Lijiang', 'Shangri-La']
+  startDate?: ISODate;
+  endDate?: ISODate;
+  statusOverride?: TripStatus;
+  unitSize: number; // people in "our unit" (default 2) -> per-person view & split helper
+  isGroupTrip: boolean; // shows split fields + group balance
+  rates: Record<CurrencyCode, DecimalString>; // 1 SGD = X; e.g. { MYR: '3.30', VND: '19500' }
+  defaultCurrency?: CurrencyCode; // prefill for quick add (e.g. VND)
+  notes?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Global: cards / bank accounts that bill in a home currency */
+export interface Account {
+  id: ID;
+  name: string; // "Maybank Visa", "DBS Altitude"
+  kind: 'card' | 'bank' | 'other';
+  billingCurrency: HomeCurrency;
+  archived?: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Per trip: a pool of foreign currency (cash or Revolut/YouTrip balance) */
+export interface Wallet {
+  id: ID;
+  tripId: ID;
+  name: string; // "VND cash", "Revolut VND"
+  kind: 'cash' | 'app';
+  currency: CurrencyCode;
+  openingBalance: Minor; // carried from an earlier trip, SGD 0 cost
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Money moving between home currency and a wallet */
+export interface Transfer {
+  id: ID;
+  tripId: ID;
+  walletId: ID;
+  date: ISODate;
+  type: 'fund' | 'convertBack'; // fund: home -> wallet; convertBack: wallet -> home
+  homeAmount: Minor;
+  homeCurrency: HomeCurrency;
+  localAmount: Minor; // in wallet.currency
+  accountId?: ID; // optional: which account it came from / went to
+  rateOverride?: DecimalString; // MYR->SGD override for this transfer only
+  note?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type Payment =
+  | { method: 'wallet'; walletId: ID; total: Minor }
+  | { method: 'account'; accountId: ID; total: Minor; billedAmount?: Minor }; // billed in account.billingCurrency
+
+export interface FlightDetails {
+  origin: string;
+  destination: string;
+  departDate: ISODate;
+  returnDate?: ISODate;
+  pax: number;
+  bookedOn: ISODate;
+}
+
+export interface StayDetails {
+  city: string;
+  nights: number;
+  guests: number;
+}
+
+export interface Expense {
+  id: ID;
+  tripId: ID;
+  date: ISODate;
+  place?: string; // optional free-text city/stop (quick-picked from trip.places or typed)
+  category: CategoryId;
+  description: string;
+  currency: CurrencyCode; // currency spent
+  share: Minor; // OUR UNIT'S share (negative = refund)
+  paidBy: 'me' | 'friend';
+  payment?: Payment; // required when paidBy === 'me'
+  excludeFromTripCost: boolean; // shopping / gifts
+  rateOverride?: DecimalString;
+  flight?: FlightDetails;
+  stay?: StayDetails;
+  payerMember?: string; // reserved for future splits within the couple
+  note?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Settlement {
+  id: ID;
+  tripId: ID;
+  date: ISODate;
+  direction: 'received' | 'paid';
+  amount: Minor;
+  currency: HomeCurrency;
+  rateOverride?: DecimalString;
+  note?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface BalanceCheck {
+  id: ID;
+  tripId: ID;
+  walletId: ID;
+  date: ISODate; // treated as end of day
+  counted: Minor;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface TripData {
+  trip: Trip;
+  wallets: Wallet[];
+  transfers: Transfer[];
+  expenses: Expense[];
+  settlements: Settlement[];
+  balanceChecks: BalanceCheck[];
+}
+
+export interface WalletState {
+  wallet: Wallet;
+  fundedSGD: Big;
+  convertedBackSGD: Big;
+  netCostSGD: Big;
+  fundedLocal: Minor;
+  convertedBackLocal: Minor;
+  netLocalAcquired: Minor;
+  spentLocal: Minor;
+  /** SGD per 1 major unit of wallet.currency (null if netLocalAcquired <= 0) */
+  sgdPerLocalUnit: Big | null;
+  /** Local major units per 1 SGD (null if netCostSGD <= 0 or netLocalAcquired <= 0) */
+  effectiveRatePerSGD: Big | null;
+  expectedLocal: Minor;
+  unloggedLocal: Minor;
+  remainingLocal: Minor;
+  unloggedSGD: Big;
+  leftoverSGD: Big;
+  lastCheck: BalanceCheck | null;
+}
+
+export interface ExpenseValuation {
+  expenseId: ID;
+  shareSGD: Big;
+  paymentSGD: Big;
+  owedSGD: Big;
+  oweSGD: Big;
+  isEstimated: boolean;
+}
+
+export type LedgerWarningCode =
+  | 'missing_rate'
+  | 'missing_account'
+  | 'missing_wallet'
+  | 'share_exceeds_total'
+  | 'negative_wallet_funding';
+
+export interface LedgerWarning {
+  code: LedgerWarningCode;
+  message: string;
+  entityId?: ID;
+  currency?: CurrencyCode;
+}
+
+export interface TripLedger {
+  totalSGD: Big; // everything that left your accounts (net)
+  tripCostSGD: Big; // total - shares marked excludeFromTripCost
+  excludedSGD: Big; // sum of shares marked excludeFromTripCost
+  perPersonSGD: Big; // tripCost / unitSize
+  perDaySGD: Big | null; // tripCost / trip days (null if no valid date range)
+  tripDays: number | null;
+  byCategory: Record<CategoryId | ComputedBucket, Big>;
+  byDay: { date: ISODate; sgd: Big }[];
+  byPlace: { place: string; sgd: Big }[];
+  wallets: WalletState[];
+  expenseValuations: Record<ID, ExpenseValuation>;
+  sources: {
+    byAccount: { accountId: ID; sgd: Big; estimatedSgd: Big }[];
+    walletFunding: { walletId: ID; fundedSgd: Big; convertedBackSgd: Big; netSgd: Big }[];
+    settlements: { receivedSgd: Big; paidSgd: Big };
+  };
+  group: {
+    owedLocal: Record<CurrencyCode, Minor>;
+    oweLocal: Record<CurrencyCode, Minor>;
+    netValuedSGD: Big;
+    settledSGD: Big;
+    unsettledSGD: Big;
+    adjustmentSGD: Big;
+    isSettled: boolean;
+  };
+  estimated: {
+    count: number;
+    sgd: Big;
+    expenseIds: ID[];
+  };
+  warnings: LedgerWarning[];
+}

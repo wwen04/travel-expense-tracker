@@ -22,3 +22,7 @@ test-results
 .idea
 .DS_Store
 Thumbs.db
+
+# Local docs & agent instructions
+AGENTS.md
+docs/
