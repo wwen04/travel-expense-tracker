@@ -1,0 +1,659 @@
+import Big from 'big.js';
+import { describe, expect, it } from 'vitest';
+import { computeTripLedger } from '../ledger';
+import type { Account, Trip, TripData, Wallet } from '../types';
+import { backupFileSchema, expenseSchema } from '../validation';
+
+const NOW = 1_700_000_000_000;
+
+const ACCOUNTS: Account[] = [
+  { id: 'dbs', name: 'DBS Altitude', kind: 'card', billingCurrency: 'SGD', createdAt: NOW, updatedAt: NOW },
+  { id: 'maybank', name: 'Maybank Visa', kind: 'card', billingCurrency: 'MYR', createdAt: NOW, updatedAt: NOW },
+];
+
+function baseTrip(overrides: Partial<Trip> = {}): Trip {
+  return {
+    id: 'trip-vn',
+    name: 'Vietnam 2026',
+    emoji: '🇻🇳',
+    places: ['Hanoi', 'Da Nang'],
+    startDate: '2026-12-18',
+    endDate: '2026-12-22',
+    unitSize: 2,
+    isGroupTrip: true,
+    rates: { MYR: '3.30', VND: '19000' },
+    defaultCurrency: 'VND',
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...overrides,
+  };
+}
+
+function expectClose(actual: Big, expected: Big, eps = 1e-9) {
+  expect(actual.minus(expected).abs().toNumber()).toBeLessThan(eps);
+}
+
+describe('computeTripLedger', () => {
+  it('computes the full Vietnam fixture accurately and balances both ledgers', () => {
+    const vndCash: Wallet = {
+      id: 'w-cash',
+      tripId: 'trip-vn',
+      name: 'VND Cash',
+      kind: 'cash',
+      currency: 'VND',
+      openingBalance: 0,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    const revVnd: Wallet = {
+      id: 'w-rev',
+      tripId: 'trip-vn',
+      name: 'Revolut VND',
+      kind: 'app',
+      currency: 'VND',
+      openingBalance: 0,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+
+    const data: TripData = {
+      trip: baseTrip(),
+      wallets: [vndCash, revVnd],
+      transfers: [
+        // RM600 -> 3.4M VND cash
+        {
+          id: 'tr-1',
+          tripId: 'trip-vn',
+          walletId: 'w-cash',
+          date: '2026-12-18',
+          type: 'fund',
+          homeAmount: 60_000, // MYR 600.00
+          homeCurrency: 'MYR',
+          localAmount: 3_400_000,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+        // Revolut: SGD 100 -> 1.88M VND, convert back 225,600 VND -> SGD 12
+        {
+          id: 'tr-2',
+          tripId: 'trip-vn',
+          walletId: 'w-rev',
+          date: '2026-12-18',
+          type: 'fund',
+          homeAmount: 10_000, // SGD 100.00
+          homeCurrency: 'SGD',
+          localAmount: 1_880_000,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+        {
+          id: 'tr-3',
+          tripId: 'trip-vn',
+          walletId: 'w-rev',
+          date: '2026-12-22',
+          type: 'convertBack',
+          homeAmount: 1_200, // SGD 12.00
+          homeCurrency: 'SGD',
+          localAmount: 225_600,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+      ],
+      expenses: [
+        // Flights: SGD 420 on DBS
+        {
+          id: 'e-flights',
+          tripId: 'trip-vn',
+          date: '2026-10-01',
+          category: 'flights',
+          description: 'SIN-HAN Return',
+          currency: 'SGD',
+          share: 42_000,
+          paidBy: 'me',
+          payment: { method: 'account', accountId: 'dbs', total: 42_000 },
+          excludeFromTripCost: false,
+          flight: {
+            origin: 'SIN',
+            destination: 'HAN',
+            departDate: '2026-12-18',
+            returnDate: '2026-12-22',
+            pax: 2,
+            bookedOn: '2026-10-01',
+          },
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+        // Hotel: MYR 750 on Maybank (Trip.com)
+        {
+          id: 'e-hotel',
+          tripId: 'trip-vn',
+          date: '2026-10-15',
+          place: 'Hanoi',
+          category: 'accommodation',
+          description: 'Old Quarter Hotel',
+          currency: 'MYR',
+          share: 75_000,
+          paidBy: 'me',
+          payment: { method: 'account', accountId: 'maybank', total: 75_000 },
+          excludeFromTripCost: false,
+          stay: { city: 'Hanoi', nights: 4, guests: 2 },
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+        // Group dinner: 1M VND from cash, our share 400k -> friends owe us 600k
+        {
+          id: 'e-dinner',
+          tripId: 'trip-vn',
+          date: '2026-12-19',
+          place: 'Hanoi',
+          category: 'food',
+          description: 'Group Pho & Grill',
+          currency: 'VND',
+          share: 400_000,
+          paidBy: 'me',
+          payment: { method: 'wallet', walletId: 'w-cash', total: 1_000_000 },
+          excludeFromTripCost: false,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+        // Friend paid lunch: our share 200k VND -> we owe 200k
+        {
+          id: 'e-lunch',
+          tripId: 'trip-vn',
+          date: '2026-12-19',
+          place: 'Hanoi',
+          category: 'food',
+          description: 'Banh Mi Lunch',
+          currency: 'VND',
+          share: 200_000,
+          paidBy: 'friend',
+          excludeFromTripCost: false,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+        // Card tap: 500k VND on Maybank, billed MYR 89.40
+        {
+          id: 'e-card',
+          tripId: 'trip-vn',
+          date: '2026-12-20',
+          place: 'Da Nang',
+          category: 'activities',
+          description: 'Ba Na Hills',
+          currency: 'VND',
+          share: 500_000,
+          paidBy: 'me',
+          payment: { method: 'account', accountId: 'maybank', total: 500_000, billedAmount: 8940 },
+          excludeFromTripCost: false,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+        // Revolut spend: full remaining 1,654,400 VND -> SGD 88.00
+        {
+          id: 'e-rev',
+          tripId: 'trip-vn',
+          date: '2026-12-20',
+          place: 'Da Nang',
+          category: 'transport',
+          description: 'Grab & Transfers',
+          currency: 'VND',
+          share: 1_654_400,
+          paidBy: 'me',
+          payment: { method: 'wallet', walletId: 'w-rev', total: 1_654_400 },
+          excludeFromTripCost: false,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+        // Shopping (excluded from trip cost): 400k VND from cash
+        {
+          id: 'e-shop',
+          tripId: 'trip-vn',
+          date: '2026-12-21',
+          place: 'Da Nang',
+          category: 'shopping',
+          description: 'Coffee Beans',
+          currency: 'VND',
+          share: 400_000,
+          paidBy: 'me',
+          payment: { method: 'wallet', walletId: 'w-cash', total: 400_000 },
+          excludeFromTripCost: true,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+      ],
+      balanceChecks: [
+        // Cash expected = 3.4M - 1M - 400k = 2.0M; counted 1.9M -> 100k unlogged, 1.9M leftover
+        {
+          id: 'bc-1',
+          tripId: 'trip-vn',
+          walletId: 'w-cash',
+          date: '2026-12-21',
+          counted: 1_900_000,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+      ],
+      settlements: [
+        // Net owed = 400k VND; friend PayNows SGD 21.00
+        {
+          id: 'st-1',
+          tripId: 'trip-vn',
+          date: '2026-12-23',
+          direction: 'received',
+          amount: 2_100, // SGD 21.00
+          currency: 'SGD',
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+      ],
+    };
+
+    const ledger = computeTripLedger(data, ACCOUNTS);
+
+    // Exact wallet-side total:
+    // 420 (flights) + 88 (revolut net) - 21 (settlement received) + (600 + 750 + 89.40) / 3.30
+    const expectedTotal = new Big(487).plus(new Big('1439.40').div('3.30'));
+    expectClose(ledger.totalSGD, expectedTotal);
+
+    // Wallets
+    const cashState = ledger.wallets.find((w) => w.wallet.id === 'w-cash')!;
+    const revState = ledger.wallets.find((w) => w.wallet.id === 'w-rev')!;
+    expect(cashState.expectedLocal).toBe(2_000_000);
+    expect(cashState.unloggedLocal).toBe(100_000);
+    expect(cashState.remainingLocal).toBe(1_900_000);
+    expectClose(cashState.netCostSGD, new Big(600).div('3.30'));
+
+    expect(revState.netLocalAcquired).toBe(1_654_400);
+    expect(revState.remainingLocal).toBe(0);
+    expectClose(revState.netCostSGD, new Big(88));
+
+    // Categories
+    expectClose(ledger.byCategory.flights, new Big(420));
+    expectClose(ledger.byCategory.accommodation, new Big(750).div('3.30'));
+    expectClose(ledger.byCategory.transport, new Big(88));
+    expectClose(ledger.byCategory.activities, new Big('89.40').div('3.30'));
+
+    // Excluded shopping separated from tripCost
+    const expectedShopSGD = new Big(600).div('3.30').div(3_400_000).times(400_000);
+    expectClose(ledger.excludedSGD, expectedShopSGD);
+    expectClose(ledger.tripCostSGD, expectedTotal.minus(expectedShopSGD));
+    expect(ledger.tripDays).toBe(5);
+    expectClose(ledger.perPersonSGD, ledger.tripCostSGD.div(2));
+    expectClose(ledger.perDaySGD!, ledger.tripCostSGD.div(5));
+
+    // Group balances
+    expect(ledger.group.owedLocal).toEqual({ VND: 600_000 });
+    expect(ledger.group.oweLocal).toEqual({ VND: 200_000 });
+    expect(ledger.group.isSettled).toBe(true);
+    expectClose(ledger.group.settledSGD, new Big(21));
+    expectClose(ledger.group.unsettledSGD, new Big(0));
+    // Settlement adjustment = netValuedSGD - 21
+    expectClose(ledger.group.adjustmentSGD, ledger.group.netValuedSGD.minus(21));
+
+    // Reconciliation identity: sum of all categories + computed buckets === totalSGD
+    const sumAllBuckets = Object.values(ledger.byCategory).reduce((acc, v) => acc.plus(v), new Big(0));
+    expectClose(sumAllBuckets, ledger.totalSGD);
+
+    // Place breakdown populated for expenses with place set
+    expect(ledger.byPlace.map((p) => p.place).sort()).toEqual(['Da Nang', 'Hanoi']);
+    expect(ledger.estimated.count).toBe(0);
+    expect(ledger.warnings).toHaveLength(0);
+  });
+
+  it('handles unequal group splits (43k share of 100k bill) and friend-paid 55k lunch', () => {
+    const wallet: Wallet = {
+      id: 'w-cash',
+      tripId: 'trip-vn',
+      name: 'VND Cash',
+      kind: 'cash',
+      currency: 'VND',
+      openingBalance: 0,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+
+    const ledger = computeTripLedger(
+      {
+        trip: baseTrip(),
+        wallets: [wallet],
+        transfers: [
+          {
+            id: 'tr-1',
+            tripId: 'trip-vn',
+            walletId: 'w-cash',
+            date: '2026-12-18',
+            type: 'fund',
+            homeAmount: 10_000, // SGD 100
+            homeCurrency: 'SGD',
+            localAmount: 2_000_000, // 1 SGD = 20,000 VND
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+        expenses: [
+          {
+            id: 'e-1',
+            tripId: 'trip-vn',
+            date: '2026-12-19',
+            category: 'food',
+            description: 'Dinner (unequal split)',
+            currency: 'VND',
+            share: 43_000,
+            paidBy: 'me',
+            payment: { method: 'wallet', walletId: 'w-cash', total: 100_000 },
+            excludeFromTripCost: false,
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+          {
+            id: 'e-2',
+            tripId: 'trip-vn',
+            date: '2026-12-19',
+            category: 'food',
+            description: 'Lunch (friend paid)',
+            currency: 'VND',
+            share: 55_000,
+            paidBy: 'friend',
+            excludeFromTripCost: false,
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+        balanceChecks: [],
+        settlements: [],
+      },
+      ACCOUNTS,
+    );
+
+    // Wallet drops by full 100k (friend lunch doesn't touch wallet)
+    expect(ledger.wallets[0].expectedLocal).toBe(1_900_000);
+    // Food = (43k + 55k) / 20,000 = 98k / 20,000 = SGD 4.90
+    expectClose(ledger.byCategory.food, new Big('4.90'));
+    // Group: owed 57k, owe 55k -> net +2k VND = SGD 0.10 unsettled
+    expect(ledger.group.owedLocal).toEqual({ VND: 57_000 });
+    expect(ledger.group.oweLocal).toEqual({ VND: 55_000 });
+    expect(ledger.group.isSettled).toBe(false);
+    expectClose(ledger.group.unsettledSGD, new Big('0.10'));
+    expectClose(ledger.totalSGD, new Big(100));
+  });
+
+  it('values opening cash from an earlier trip at SGD 0 cost', () => {
+    const wallet: Wallet = {
+      id: 'w-jpy',
+      tripId: 'trip-jp',
+      name: 'JPY Cash',
+      kind: 'cash',
+      currency: 'JPY',
+      openingBalance: 15_000, // carried over at SGD 0
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+
+    const ledger = computeTripLedger(
+      {
+        trip: baseTrip({ id: 'trip-jp', rates: { MYR: '3.30', JPY: '115' } }),
+        wallets: [wallet],
+        transfers: [],
+        expenses: [
+          {
+            id: 'e-ramen',
+            tripId: 'trip-jp',
+            date: '2026-12-19',
+            category: 'food',
+            description: 'Ramen',
+            currency: 'JPY',
+            share: 2_000,
+            paidBy: 'me',
+            payment: { method: 'wallet', walletId: 'w-jpy', total: 2_000 },
+            excludeFromTripCost: false,
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+        balanceChecks: [],
+        settlements: [],
+      },
+      ACCOUNTS,
+    );
+
+    expectClose(ledger.totalSGD, new Big(0));
+    expectClose(ledger.byCategory.food, new Big(0));
+    expect(ledger.wallets[0].expectedLocal).toBe(13_000);
+    expect(ledger.warnings).toHaveLength(0);
+  });
+
+  it('preserves FX spread when a wallet is 100% converted back', () => {
+    const rev: Wallet = {
+      id: 'w-rev',
+      tripId: 'trip-vn',
+      name: 'Revolut VND',
+      kind: 'app',
+      currency: 'VND',
+      openingBalance: 0,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+
+    const ledger = computeTripLedger(
+      {
+        trip: baseTrip(),
+        wallets: [rev],
+        transfers: [
+          {
+            id: 't1',
+            tripId: 'trip-vn',
+            walletId: 'w-rev',
+            date: '2026-12-18',
+            type: 'fund',
+            homeAmount: 10_000, // SGD 100
+            homeCurrency: 'SGD',
+            localAmount: 1_880_000,
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+          {
+            id: 't2',
+            tripId: 'trip-vn',
+            walletId: 'w-rev',
+            date: '2026-12-20',
+            type: 'convertBack',
+            homeAmount: 9_800, // SGD 98 -> SGD 2 FX spread
+            homeCurrency: 'SGD',
+            localAmount: 1_880_000,
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+        expenses: [],
+        balanceChecks: [],
+        settlements: [],
+      },
+      ACCOUNTS,
+    );
+
+    expectClose(ledger.totalSGD, new Big(2));
+    expectClose(ledger.byCategory.leftover, new Big(2));
+    expect(ledger.warnings).toHaveLength(0);
+  });
+
+  it('tracks estimated foreign card taps and falls back through wallet -> billed -> trip rate', () => {
+    const ledger = computeTripLedger(
+      {
+        trip: baseTrip({ rates: { MYR: '3.30', CNY: '5.30' } }),
+        wallets: [],
+        transfers: [],
+        expenses: [
+          {
+            id: 'e-est',
+            tripId: 'trip-vn',
+            date: '2026-12-19',
+            category: 'food',
+            description: 'Dim Sum (unbilled)',
+            currency: 'CNY',
+            share: 53_000, // CNY 530.00 -> SGD 100.00 at trip rate 5.30
+            paidBy: 'me',
+            payment: { method: 'account', accountId: 'dbs', total: 53_000 },
+            excludeFromTripCost: false,
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+        balanceChecks: [],
+        settlements: [],
+      },
+      ACCOUNTS,
+    );
+
+    expect(ledger.estimated.count).toBe(1);
+    expect(ledger.estimated.expenseIds).toEqual(['e-est']);
+    expectClose(ledger.estimated.sgd, new Big(100));
+    expectClose(ledger.totalSGD, new Big(100));
+  });
+
+  it('handles refunds (negative expenses) and post-check wallet expenses correctly', () => {
+    const cash: Wallet = {
+      id: 'w-cash',
+      tripId: 'trip-vn',
+      name: 'VND Cash',
+      kind: 'cash',
+      currency: 'VND',
+      openingBalance: 0,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+
+    const ledger = computeTripLedger(
+      {
+        trip: baseTrip(),
+        wallets: [cash],
+        transfers: [
+          {
+            id: 't1',
+            tripId: 'trip-vn',
+            walletId: 'w-cash',
+            date: '2026-12-18',
+            type: 'fund',
+            homeAmount: 10_000, // SGD 100
+            homeCurrency: 'SGD',
+            localAmount: 1_000_000, // 1 SGD = 10,000 VND
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+        expenses: [
+          // Refund on card
+          {
+            id: 'e-hotel',
+            tripId: 'trip-vn',
+            date: '2026-12-18',
+            category: 'accommodation',
+            description: 'Hotel Booking',
+            currency: 'SGD',
+            share: 20_000,
+            paidBy: 'me',
+            payment: { method: 'account', accountId: 'dbs', total: 20_000 },
+            excludeFromTripCost: false,
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+          {
+            id: 'e-refund',
+            tripId: 'trip-vn',
+            date: '2026-12-19',
+            category: 'accommodation',
+            description: 'Partial Refund',
+            currency: 'SGD',
+            share: -5_000,
+            paidBy: 'me',
+            payment: { method: 'account', accountId: 'dbs', total: -5_000 },
+            excludeFromTripCost: false,
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+          // Cash expense before balance check
+          {
+            id: 'e-day1',
+            tripId: 'trip-vn',
+            date: '2026-12-19',
+            category: 'food',
+            description: 'Day 1 Food',
+            currency: 'VND',
+            share: 200_000,
+            paidBy: 'me',
+            payment: { method: 'wallet', walletId: 'w-cash', total: 200_000 },
+            excludeFromTripCost: false,
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+          // Cash expense AFTER balance check
+          {
+            id: 'e-day2',
+            tripId: 'trip-vn',
+            date: '2026-12-20',
+            category: 'transport',
+            description: 'Day 2 Taxi',
+            currency: 'VND',
+            share: 150_000,
+            paidBy: 'me',
+            payment: { method: 'wallet', walletId: 'w-cash', total: 150_000 },
+            excludeFromTripCost: false,
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+        balanceChecks: [
+          // On Dec 19 expected = 1,000,000 - 200,000 = 800,000; counted 750,000 -> 50k unlogged
+          {
+            id: 'bc-1',
+            tripId: 'trip-vn',
+            walletId: 'w-cash',
+            date: '2026-12-19',
+            counted: 750_000,
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+        settlements: [],
+      },
+      ACCOUNTS,
+    );
+
+    expectClose(ledger.byCategory.accommodation, new Big(150));
+    expect(ledger.wallets[0].unloggedLocal).toBe(50_000);
+    // Remaining = counted (750k) - day2 taxi (150k) = 600k
+    expect(ledger.wallets[0].remainingLocal).toBe(600_000);
+    expectClose(ledger.totalSGD, new Big(250)); // 100 wallet + 150 net card
+  });
+
+  it('validates expense and backup schemas with Zod', () => {
+    const invalidMeWithoutPayment = expenseSchema.safeParse({
+      id: 'e1',
+      tripId: 't1',
+      date: '2026-12-20',
+      category: 'food',
+      description: 'Pho',
+      currency: 'VND',
+      share: 50_000,
+      paidBy: 'me',
+      excludeFromTripCost: false,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    expect(invalidMeWithoutPayment.success).toBe(false);
+
+    const validBackup = backupFileSchema.safeParse({
+      app: 'travel-expense-tracker',
+      schemaVersion: 1,
+      exportedAt: '2026-12-20T12:00:00Z',
+      tables: {
+        trips: [baseTrip()],
+        accounts: ACCOUNTS,
+        wallets: [],
+        transfers: [],
+        expenses: [],
+        settlements: [],
+        balanceChecks: [],
+      },
+    });
+    expect(validBackup.success).toBe(true);
+  });
+});
