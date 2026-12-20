@@ -1,0 +1,492 @@
+import { Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { BottomSheet } from '@/components/ui/BottomSheet';
+import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { useToast } from '@/components/ui/Toast';
+import { deleteTrip, saveTrip, useDefaultMyrRate } from '@/db';
+import {
+  COMMON_CURRENCIES,
+  parsePositiveDecimal,
+  type CurrencyCode,
+  type DecimalString,
+  type Trip,
+  type TripStatus,
+} from '@/domain';
+
+const EMOJI_CHOICES = [
+  '✈️',
+  '🇻🇳',
+  '🇨🇳',
+  '🇯🇵',
+  '🇹🇭',
+  '🇰🇷',
+  '🇹🇼',
+  '🇮🇩',
+  '🇲🇾',
+  '🏔️',
+  '🏖️',
+  '🥟',
+  '🍜',
+  '🌍',
+];
+
+interface TripEditorSheetProps {
+  open: boolean;
+  onClose: () => void;
+  trip?: Trip;
+  onSaved?: (saved: Trip) => void;
+  onDeleted?: () => void;
+}
+
+export function TripEditorSheet({
+  open,
+  onClose,
+  trip,
+  onSaved,
+  onDeleted,
+}: TripEditorSheetProps) {
+  const defaultMyrRate = useDefaultMyrRate();
+  const { showToast } = useToast();
+
+  const [emoji, setEmoji] = useState('✈️');
+  const [name, setName] = useState('');
+  const [places, setPlaces] = useState<string[]>([]);
+  const [placeDraft, setPlaceDraft] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [statusOverride, setStatusOverride] = useState<TripStatus | ''>('');
+  const [unitSize, setUnitSize] = useState(2);
+  const [isGroupTrip, setIsGroupTrip] = useState(false);
+  const [defaultCurrency, setDefaultCurrency] = useState<CurrencyCode>('VND');
+  const [rates, setRates] = useState<{ code: string; value: string }[]>([]);
+  const [newRateCode, setNewRateCode] = useState('JPY');
+  const [notes, setNotes] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    if (trip) {
+      setEmoji(trip.emoji ?? '✈️');
+      setName(trip.name);
+      setPlaces(trip.places ?? []);
+      setPlaceDraft('');
+      setStartDate(trip.startDate ?? '');
+      setEndDate(trip.endDate ?? '');
+      setStatusOverride(trip.statusOverride ?? '');
+      setUnitSize(trip.unitSize);
+      setIsGroupTrip(trip.isGroupTrip);
+      setDefaultCurrency(trip.defaultCurrency ?? 'SGD');
+      setRates(Object.entries(trip.rates).map(([code, value]) => ({ code, value })));
+      setNotes(trip.notes ?? '');
+    } else {
+      setEmoji('✈️');
+      setName('');
+      setPlaces([]);
+      setPlaceDraft('');
+      setStartDate('');
+      setEndDate('');
+      setStatusOverride('');
+      setUnitSize(2);
+      setIsGroupTrip(false);
+      setDefaultCurrency('VND');
+      setRates([{ code: 'MYR', value: defaultMyrRate }]);
+      setNotes('');
+    }
+    setConfirmDelete(false);
+  }, [open, trip, defaultMyrRate]);
+
+  function commitPlaceDraft() {
+    const tokens = placeDraft
+      .split(/[,→>]+|->/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (tokens.length === 0) return;
+    setPlaces((prev) => [...prev, ...tokens]);
+    setPlaceDraft('');
+  }
+
+  function removePlace(idx: number) {
+    setPlaces((prev) => prev.filter((_, i) => i !== idx));
+  }
+
+  function handleAddRateRow() {
+    const code = newRateCode.toUpperCase();
+    if (code === 'SGD' || rates.some((r) => r.code === code)) {
+      return;
+    }
+    setRates((prev) => [...prev, { code, value: '' }]);
+  }
+
+  function updateRateRow(idx: number, value: string) {
+    setRates((prev) => prev.map((r, i) => (i === idx ? { ...r, value } : r)));
+  }
+
+  function removeRateRow(idx: number) {
+    setRates((prev) => prev.filter((_, i) => i !== idx));
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      showToast('Trip name is required', 'error');
+      return;
+    }
+    if (startDate && endDate && endDate < startDate) {
+      showToast('End date cannot be earlier than start date', 'error');
+      return;
+    }
+
+    // Commit any typed place draft that wasn't explicitly added yet
+    const extraPlaces = placeDraft
+      .split(/[,→>]+|->/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const finalPlaces = [...places, ...extraPlaces];
+
+    const rateRecord: Record<CurrencyCode, DecimalString> = {};
+    for (const row of rates) {
+      const val = row.value.trim();
+      if (!val) continue;
+      if (!parsePositiveDecimal(val)) {
+        showToast(`Invalid rate for ${row.code}`, 'error');
+        return;
+      }
+      rateRecord[row.code.toUpperCase()] = val;
+    }
+    if (!rateRecord.MYR) {
+      rateRecord.MYR = defaultMyrRate;
+    }
+
+    const saved = await saveTrip({
+      id: trip?.id,
+      createdAt: trip?.createdAt,
+      name: trimmedName,
+      emoji,
+      places: finalPlaces.length > 0 ? finalPlaces : undefined,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+      statusOverride: statusOverride || undefined,
+      unitSize: Math.max(1, unitSize),
+      isGroupTrip,
+      rates: rateRecord,
+      defaultCurrency: defaultCurrency || undefined,
+      notes: notes.trim() || undefined,
+    });
+
+    showToast(trip ? 'Trip updated' : 'Trip created', 'success');
+    onSaved?.(saved);
+    onClose();
+  }
+
+  async function handleDelete() {
+    if (!trip) return;
+    await deleteTrip(trip.id);
+    setConfirmDelete(false);
+    showToast('Trip deleted');
+    onClose();
+    onDeleted?.();
+  }
+
+  return (
+    <>
+      <BottomSheet
+        open={open}
+        onClose={onClose}
+        title={trip ? 'Edit Trip' : 'New Trip'}
+      >
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+          {/* Emoji selector */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-muted-foreground">Icon</label>
+            <div className="flex flex-wrap gap-1.5">
+              {EMOJI_CHOICES.map((em) => (
+                <button
+                  key={em}
+                  type="button"
+                  onClick={() => setEmoji(em)}
+                  className={`w-9 h-9 rounded-xl text-lg flex items-center justify-center cursor-pointer transition-all ${
+                    emoji === em
+                      ? 'bg-primary-soft ring-2 ring-primary scale-105'
+                      : 'bg-subtle hover:opacity-80'
+                  }`}
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Trip Name */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-muted-foreground">Trip Name</label>
+            <input
+              type="text"
+              required
+              placeholder="e.g. Yunnan Roadtrip, Vietnam 2026, Guangzhou"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full h-11 px-3 rounded-xl bg-subtle text-sm font-medium outline-none focus:ring-2 focus:ring-primary"
+            />
+          </div>
+
+          {/* Optional Places / Route */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-muted-foreground">
+              Places / Route <span className="font-normal">(optional)</span>
+            </label>
+            {places.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pb-1">
+                {places.map((p, idx) => (
+                  <span
+                    key={`${p}-${idx}`}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary-soft text-primary text-xs font-semibold"
+                  >
+                    {idx > 0 && <span className="opacity-60">→</span>}
+                    {p}
+                    <button
+                      type="button"
+                      onClick={() => removePlace(idx)}
+                      aria-label={`Remove ${p}`}
+                      className="ml-0.5 hover:opacity-70 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="flex gap-2">
+              <input
+                type="text"
+                placeholder="e.g. Kunming, Dali, Lijiang or Guangzhou"
+                value={placeDraft}
+                onChange={(e) => setPlaceDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitPlaceDraft();
+                  }
+                }}
+                className="flex-1 h-10 px-3 rounded-xl bg-subtle text-xs outline-none focus:ring-2 focus:ring-primary"
+              />
+              <Button variant="secondary" size="sm" onClick={commitPlaceDraft} className="h-10">
+                Add
+              </Button>
+            </div>
+          </div>
+
+          {/* Dates */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-muted-foreground">
+                Start Date <span className="font-normal">(opt.)</span>
+              </label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="w-full h-11 px-3 rounded-xl bg-subtle text-xs font-money outline-none focus:ring-2 focus:ring-primary"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-muted-foreground">
+                End Date <span className="font-normal">(opt.)</span>
+              </label>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full h-11 px-3 rounded-xl bg-subtle text-xs font-money outline-none focus:ring-2 focus:ring-primary"
+              />
+            </div>
+          </div>
+
+          {/* Unit Size & Group Trip Toggle */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-muted-foreground">
+                Our Unit Size (pax)
+              </label>
+              <div className="h-11 px-2 rounded-xl bg-subtle flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setUnitSize((n) => Math.max(1, n - 1))}
+                  className="w-8 h-8 rounded-lg bg-surface text-sm font-bold cursor-pointer"
+                >
+                  −
+                </button>
+                <span className="font-money font-bold text-sm">{unitSize}</span>
+                <button
+                  type="button"
+                  onClick={() => setUnitSize((n) => Math.min(20, n + 1))}
+                  className="w-8 h-8 rounded-lg bg-surface text-sm font-bold cursor-pointer"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-muted-foreground">
+                Default Currency
+              </label>
+              <select
+                value={defaultCurrency}
+                onChange={(e) => setDefaultCurrency(e.target.value)}
+                className="w-full h-11 px-3 rounded-xl bg-subtle text-sm font-money font-semibold outline-none focus:ring-2 focus:ring-primary"
+              >
+                {COMMON_CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code} — {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Group trip switch */}
+          <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-subtle cursor-pointer">
+            <div>
+              <div className="text-xs font-bold">Group Trip (with Splitwise)</div>
+              <div className="text-xs text-muted-foreground">
+                Enables split helper, I owe / I am owed, and SGD settlement.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={isGroupTrip}
+              onChange={(e) => setIsGroupTrip(e.target.checked)}
+              className="w-5 h-5 accent-primary cursor-pointer"
+            />
+          </label>
+
+          {/* Status override */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-muted-foreground">Board Status</label>
+            <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-subtle text-xs font-semibold">
+              {(
+                [
+                  { value: '', label: 'Auto' },
+                  { value: 'planned', label: 'Planned' },
+                  { value: 'ongoing', label: 'Ongoing' },
+                  { value: 'done', label: 'Done' },
+                ] as { value: TripStatus | ''; label: string }[]
+              ).map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => setStatusOverride(opt.value)}
+                  className={`py-2 rounded-lg cursor-pointer ${
+                    statusOverride === opt.value
+                      ? 'bg-primary text-primary-foreground shadow-xs'
+                      : 'text-muted-foreground'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Trip Exchange Rates */}
+          <div className="space-y-2">
+            <label className="text-xs font-semibold text-muted-foreground">
+              Reference Rates (1 SGD = X)
+            </label>
+            <div className="space-y-2">
+              {rates.map((r, idx) => (
+                <div key={r.code} className="flex items-center gap-2">
+                  <div className="flex-1 flex items-center rounded-xl bg-subtle px-3 h-10 gap-2">
+                    <span className="text-xs text-muted-foreground shrink-0">1 SGD =</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="rate"
+                      value={r.value}
+                      onChange={(e) => updateRateRow(idx, e.target.value)}
+                      className="w-full bg-transparent font-money text-sm font-semibold outline-none"
+                    />
+                    <span className="text-xs font-money font-bold text-muted-foreground">
+                      {r.code}
+                    </span>
+                  </div>
+                  {r.code !== 'MYR' && (
+                    <button
+                      type="button"
+                      onClick={() => removeRateRow(idx)}
+                      aria-label={`Remove ${r.code} rate`}
+                      className="p-2 rounded-lg text-muted-foreground hover:text-owe cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                value={newRateCode}
+                onChange={(e) => setNewRateCode(e.target.value)}
+                className="h-9 px-2.5 rounded-xl bg-subtle text-xs font-money font-semibold outline-none"
+              >
+                {COMMON_CURRENCIES.filter(
+                  (c) => c.code !== 'SGD' && !rates.some((r) => r.code === c.code),
+                ).map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code}
+                  </option>
+                ))}
+              </select>
+              <Button variant="secondary" size="sm" onClick={handleAddRateRow}>
+                <Plus className="w-3.5 h-3.5" />
+                Add Rate
+              </Button>
+            </div>
+          </div>
+
+          {/* Notes */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-muted-foreground">
+              Notes <span className="font-normal">(optional)</span>
+            </label>
+            <textarea
+              rows={2}
+              placeholder="Flight refs, travel companions, etc."
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="w-full p-3 rounded-xl bg-subtle text-xs outline-none focus:ring-2 focus:ring-primary resize-none"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 pt-1">
+            {trip && (
+              <Button
+                variant="danger"
+                size="lg"
+                onClick={() => setConfirmDelete(true)}
+                className="px-4"
+              >
+                <Trash2 className="w-4 h-4" />
+              </Button>
+            )}
+            <Button type="submit" size="lg" className="flex-1">
+              {trip ? 'Save Trip' : 'Create Trip'}
+            </Button>
+          </div>
+        </form>
+      </BottomSheet>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete trip?"
+        description={`Permanently delete "${trip?.name ?? ''}" and all of its wallets, expenses, balance checks, and settlements?`}
+        confirmLabel="Delete Trip"
+        danger
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => void handleDelete()}
+      />
+    </>
+  );
+}
