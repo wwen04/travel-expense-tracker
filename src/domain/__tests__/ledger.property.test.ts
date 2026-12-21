@@ -180,7 +180,6 @@ const tripDataArb: fc.Arbitrary<TripData> = fc
     const expenseArb: fc.Arbitrary<Expense> = fc.record({
       date: DATE_ARB,
       category: CATEGORY_ARB,
-      excludeFromTripCost: fc.boolean(),
       mode: fc.constantFrom<'wallet' | 'account-home' | 'account-foreign-billed' | 'account-foreign-est' | 'friend'>(
         'wallet',
         'account-home',
@@ -205,7 +204,6 @@ const tripDataArb: fc.Arbitrary<TripData> = fc
         date: spec.date,
         category: spec.category,
         description: `Item ${spec.mode}`,
-        excludeFromTripCost: spec.excludeFromTripCost,
         createdAt: NOW,
         updatedAt: NOW,
       };
@@ -334,9 +332,13 @@ describe('computeTripLedger reconciliation invariants (property-based)', () => {
           .minus(ledger.sources.settlements.receivedSgd);
         expect(ledger.totalSGD.minus(sourcesTotal).abs().toNumber()).toBeLessThan(EPS);
 
-        // 4. tripCostSGD + excludedSGD === totalSGD
-        const costCheck = ledger.tripCostSGD.plus(ledger.excludedSGD);
-        expect(ledger.totalSGD.minus(costCheck).abs().toNumber()).toBeLessThan(EPS);
+        // 4. bookingsSGD + groundSGD === spentSoFarSGD, and spentSoFarSGD + leftoverSGD + groupDelta === totalSGD
+        const spentCheck = ledger.spending.bookingsSGD.plus(ledger.spending.groundSGD);
+        expect(ledger.spending.spentSoFarSGD.minus(spentCheck).abs().toNumber()).toBeLessThan(EPS);
+        const totalFromSpending = ledger.spending.spentSoFarSGD
+          .plus(ledger.spending.leftoverSGD)
+          .plus(groupDelta);
+        expect(ledger.totalSGD.minus(totalFromSpending).abs().toNumber()).toBeLessThan(EPS);
       }),
       { numRuns: 1000 },
     );

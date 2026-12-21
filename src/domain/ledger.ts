@@ -1,5 +1,5 @@
 import Big from 'big.js';
-import { CATEGORY_IDS } from './categories';
+import { CATEGORY_IDS, GROUND_CATEGORY_IDS, isBookingCategory } from './categories';
 import { fromMinor, minorFactor } from './money';
 import { getTripSgdPerUnit, toSGD } from './rates';
 import type {
@@ -11,6 +11,7 @@ import type {
   DecimalString,
   Expense,
   ExpenseValuation,
+  GroundCategoryId,
   ID,
   ISODate,
   LedgerWarning,
@@ -371,6 +372,7 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
   // ---------------------------------------------------------------------------
   const byCategory = initByCategory();
   const byDayMap = new Map<ISODate, Big>();
+  const groundByDayMap = new Map<ISODate, Big>();
   const byPlaceMap = new Map<string, Big>();
   const expenseValuations: Record<ID, ExpenseValuation> = {};
   const accountSourcesMap = new Map<ID, { sgd: Big; estimatedSgd: Big }>();
@@ -379,7 +381,6 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
   const oweLocal: Record<CurrencyCode, Minor> = {};
 
   let totalAccountPaymentSGD = ZERO;
-  let excludedSGD = ZERO;
   let totalOwedSGD = ZERO;
   let totalOweSGD = ZERO;
 
@@ -504,14 +505,14 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
     };
 
     byCategory[e.category] = byCategory[e.category].plus(shareSGD);
-    if (e.excludeFromTripCost) {
-      excludedSGD = excludedSGD.plus(shareSGD);
-    }
 
     totalOwedSGD = totalOwedSGD.plus(owedSGD);
     totalOweSGD = totalOweSGD.plus(oweSGD);
 
     byDayMap.set(e.date, (byDayMap.get(e.date) ?? ZERO).plus(shareSGD));
+    if (!isBookingCategory(e.category)) {
+      groundByDayMap.set(e.date, (groundByDayMap.get(e.date) ?? ZERO).plus(shareSGD));
+    }
 
     const trimmedPlace = e.place?.trim();
     if (trimmedPlace) {
@@ -519,7 +520,7 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
     }
   }
 
-  // Strip zeroed currencies from owedLocal / oweLocal
+  // Strip zeroed currencies from owedLocal / oweLocal and compute netLocal per currency
   for (const key of Object.keys(owedLocal)) {
     if (owedLocal[key] === 0) {
       delete owedLocal[key];
@@ -528,6 +529,15 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
   for (const key of Object.keys(oweLocal)) {
     if (oweLocal[key] === 0) {
       delete oweLocal[key];
+    }
+  }
+
+  const netLocal: Record<CurrencyCode, Minor> = {};
+  const groupCurrencies = new Set([...Object.keys(owedLocal), ...Object.keys(oweLocal)]);
+  for (const cur of groupCurrencies) {
+    const net = (owedLocal[cur] ?? 0) - (oweLocal[cur] ?? 0);
+    if (net !== 0) {
+      netLocal[cur] = net;
     }
   }
 
@@ -560,11 +570,10 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
   const netValuedSGD = totalOwedSGD.minus(totalOweSGD);
   const groupDeltaSGD = netValuedSGD.minus(settledSGD);
 
-  const hasGroupActivity =
-    Object.keys(owedLocal).length > 0 ||
-    Object.keys(oweLocal).length > 0 ||
-    settlements.length > 0;
-  const isSettled = settlements.length > 0 || !hasGroupActivity;
+  // If net local balances cancel to 0 across all currencies (and net SGD is ~0), we're already square
+  const hasUnsettledNet =
+    Object.keys(netLocal).length > 0 || netValuedSGD.abs().gte('0.005');
+  const isSettled = settlements.length > 0 || !hasUnsettledNet;
 
   let unsettledSGD = ZERO;
   let adjustmentSGD = ZERO;
@@ -577,20 +586,34 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
   }
 
   // ---------------------------------------------------------------------------
-  // Pass 5: Totals, per-person, per-day, and sorted summaries
+  // Pass 5: Totals, spending slices, per-person, per-day, and sorted summaries
   // ---------------------------------------------------------------------------
   byCategory.unlogged = totalUnloggedSGD;
   byCategory.leftover = totalLeftoverSGD;
 
+  const bookingsSGD = byCategory.flights.plus(byCategory.accommodation);
+  const groundByCategory = {} as Record<GroundCategoryId | 'unlogged', Big>;
+  let groundSGD = totalUnloggedSGD;
+  for (const catId of GROUND_CATEGORY_IDS) {
+    groundByCategory[catId] = byCategory[catId];
+    groundSGD = groundSGD.plus(byCategory[catId]);
+  }
+  groundByCategory.unlogged = totalUnloggedSGD;
+
+  const spentSoFarSGD = bookingsSGD.plus(groundSGD);
+
   const totalSGD = totalWalletNetCostSGD.plus(totalAccountPaymentSGD).minus(settledSGD);
-  const tripCostSGD = totalSGD.minus(excludedSGD);
   const unitSize = Math.max(1, trip.unitSize || 1);
-  const perPersonSGD = tripCostSGD.div(unitSize);
+  const perPersonSGD = totalSGD.div(unitSize);
 
   const tripDays = computeTripDays(trip.startDate, trip.endDate);
-  const perDaySGD = tripDays !== null ? tripCostSGD.div(tripDays) : null;
+  const perDaySGD = tripDays !== null ? groundSGD.div(tripDays) : null;
 
   const byDay = [...byDayMap.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([date, sgd]) => ({ date, sgd }));
+
+  const groundByDay = [...groundByDayMap.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([date, sgd]) => ({ date, sgd }));
 
@@ -606,14 +629,21 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
 
   return {
     totalSGD,
-    tripCostSGD,
-    excludedSGD,
     perPersonSGD,
     perDaySGD,
     tripDays,
     byCategory,
     byDay,
     byPlace,
+    spending: {
+      groundSGD,
+      groundByCategory,
+      groundByDay,
+      bookingsSGD,
+      unloggedSGD: totalUnloggedSGD,
+      leftoverSGD: totalLeftoverSGD,
+      spentSoFarSGD,
+    },
     wallets: walletStates,
     expenseValuations,
     sources: {
@@ -624,6 +654,7 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
     group: {
       owedLocal,
       oweLocal,
+      netLocal,
       netValuedSGD,
       settledSGD,
       unsettledSGD,

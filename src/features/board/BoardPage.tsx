@@ -14,9 +14,20 @@ const COLUMNS: { status: TripStatus; label: string; emptyHint: string }[] = [
   { status: 'done', label: 'Done', emptyHint: 'Past trips for reference and budgeting.' },
 ];
 
-function TripCard({ item, onOpen }: { item: BoardTripItem; onOpen: () => void }) {
+function TripCard({
+  item,
+  status,
+  onOpen,
+}: {
+  item: BoardTripItem;
+  status: TripStatus;
+  onOpen: () => void;
+}) {
   const { trip, ledger } = item;
   const routeText = trip.places && trip.places.length > 0 ? trip.places.join(' → ') : null;
+  const isDone = status === 'done';
+  const amount = isDone ? ledger.totalSGD : ledger.spending.spentSoFarSGD;
+  const amountLabel = isDone ? 'Trip total' : 'Spent so far';
 
   return (
     <button
@@ -62,8 +73,8 @@ function TripCard({ item, onOpen }: { item: BoardTripItem; onOpen: () => void })
           )}
         </div>
         <div className="text-right">
-          <div className="text-[11px] text-muted-foreground">Trip Cost</div>
-          <div className="font-money text-base font-bold">{formatSGD(ledger.tripCostSGD)}</div>
+          <div className="text-[11px] text-muted-foreground">{amountLabel}</div>
+          <div className="font-money text-base font-bold">{formatSGD(amount)}</div>
         </div>
       </div>
     </button>
@@ -186,6 +197,7 @@ export function BoardPage() {
                     <TripCard
                       key={item.trip.id}
                       item={item}
+                      status={activeMobileTab}
                       onOpen={() => navigate(`/trips/${item.trip.id}`)}
                     />
                   ))
@@ -215,6 +227,7 @@ export function BoardPage() {
                         <TripCard
                           key={item.trip.id}
                           item={item}
+                          status={col.status}
                           onOpen={() => navigate(`/trips/${item.trip.id}`)}
                         />
                       ))}

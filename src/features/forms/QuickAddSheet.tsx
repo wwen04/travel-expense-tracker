@@ -8,16 +8,26 @@ import type {
   Transfer,
   TripData,
   TripLedger,
+  Wallet,
 } from '@/domain';
 import { BalanceCheckForm } from './BalanceCheckForm';
 import { ExpenseForm } from './ExpenseForm';
 import { SettlementForm } from './SettlementForm';
 import { TransferForm } from './TransferForm';
+import { WalletForm } from './WalletForm';
 
 export type QuickAddTab = 'expense' | 'exchange' | 'check' | 'settlement';
 
 export type QuickAddTarget =
-  | { mode: 'new'; tab: QuickAddTab; walletId?: string }
+  | {
+      mode: 'new';
+      tab: QuickAddTab;
+      walletId?: string;
+      transferType?: 'fund' | 'convertBack';
+      prefillExpected?: boolean;
+    }
+  | { mode: 'new-wallet' }
+  | { mode: 'edit-wallet'; wallet: Wallet }
   | { mode: 'edit-expense'; expense: Expense }
   | { mode: 'edit-transfer'; transfer: Transfer }
   | { mode: 'edit-check'; check: BalanceCheck }
@@ -39,25 +49,36 @@ export function QuickAddSheet({
   ledger,
 }: QuickAddSheetProps) {
   const [tab, setTab] = useState<QuickAddTab>('expense');
+  const [inlineWalletReturnTab, setInlineWalletReturnTab] = useState<QuickAddTab | null>(null);
+  const [lastCreatedWalletId, setLastCreatedWalletId] = useState<string | undefined>(undefined);
 
   useEffect(() => {
+    setInlineWalletReturnTab(null);
+    setLastCreatedWalletId(undefined);
     if (target?.mode === 'new') {
       setTab(target.tab);
     }
   }, [target]);
 
-  const isEditing = target !== null && target.mode !== 'new';
+  const isStandaloneWallet = target?.mode === 'new-wallet' || target?.mode === 'edit-wallet';
+  const isShowingWalletForm = isStandaloneWallet || inlineWalletReturnTab !== null;
+  const isEditing =
+    target !== null && target.mode !== 'new' && target.mode !== 'new-wallet';
 
-  const editTitle =
-    target?.mode === 'edit-expense'
-      ? 'Edit Expense'
-      : target?.mode === 'edit-transfer'
-        ? 'Edit Exchange / Transfer'
-        : target?.mode === 'edit-check'
-          ? 'Edit Balance Check'
-          : target?.mode === 'edit-settlement'
-            ? 'Edit Settlement'
-            : undefined;
+  const sheetTitle =
+    inlineWalletReturnTab !== null || target?.mode === 'new-wallet'
+      ? 'New Wallet'
+      : target?.mode === 'edit-wallet'
+        ? 'Edit Wallet'
+        : target?.mode === 'edit-expense'
+          ? 'Edit Expense'
+          : target?.mode === 'edit-transfer'
+            ? 'Edit Exchange / Transfer'
+            : target?.mode === 'edit-check'
+              ? 'Edit Balance Check'
+              : target?.mode === 'edit-settlement'
+                ? 'Edit Settlement'
+                : undefined;
 
   const tabs: { id: QuickAddTab; label: string }[] = tripData.trip.isGroupTrip
     ? [
@@ -72,13 +93,26 @@ export function QuickAddSheet({
         { id: 'check', label: 'Check' },
       ];
 
+  function handleWalletDone(saved?: Wallet) {
+    if (inlineWalletReturnTab) {
+      const nextTab = inlineWalletReturnTab;
+      setInlineWalletReturnTab(null);
+      if (saved) {
+        setLastCreatedWalletId(saved.id);
+      }
+      setTab(nextTab);
+      return;
+    }
+    onClose();
+  }
+
   return (
     <BottomSheet
       open={target !== null}
       onClose={onClose}
-      title={isEditing ? editTitle : undefined}
+      title={isEditing || isShowingWalletForm ? sheetTitle : undefined}
       headerExtra={
-        !isEditing ? (
+        !isEditing && !isShowingWalletForm ? (
           <div className="flex gap-1 p-1 rounded-xl bg-subtle text-xs font-semibold">
             {tabs.map((t) => (
               <button
@@ -98,7 +132,16 @@ export function QuickAddSheet({
         ) : undefined
       }
     >
-      {target?.mode === 'edit-expense' && (
+      {isShowingWalletForm && (
+        <WalletForm
+          key={target?.mode === 'edit-wallet' ? target.wallet.id : 'new-wallet'}
+          tripData={tripData}
+          existing={target?.mode === 'edit-wallet' ? target.wallet : undefined}
+          onDone={handleWalletDone}
+        />
+      )}
+
+      {!isShowingWalletForm && target?.mode === 'edit-expense' && (
         <ExpenseForm
           key={target.expense.id}
           tripData={tripData}
@@ -108,7 +151,7 @@ export function QuickAddSheet({
           onDone={onClose}
         />
       )}
-      {target?.mode === 'edit-transfer' && (
+      {!isShowingWalletForm && target?.mode === 'edit-transfer' && (
         <TransferForm
           key={target.transfer.id}
           tripData={tripData}
@@ -117,7 +160,7 @@ export function QuickAddSheet({
           onDone={onClose}
         />
       )}
-      {target?.mode === 'edit-check' && (
+      {!isShowingWalletForm && target?.mode === 'edit-check' && (
         <BalanceCheckForm
           key={target.check.id}
           tripData={tripData}
@@ -125,7 +168,7 @@ export function QuickAddSheet({
           onDone={onClose}
         />
       )}
-      {target?.mode === 'edit-settlement' && (
+      {!isShowingWalletForm && target?.mode === 'edit-settlement' && (
         <SettlementForm
           key={target.settlement.id}
           tripData={tripData}
@@ -134,27 +177,38 @@ export function QuickAddSheet({
           onDone={onClose}
         />
       )}
-      {target?.mode === 'new' && tab === 'expense' && (
+
+      {!isShowingWalletForm && target?.mode === 'new' && tab === 'expense' && (
         <ExpenseForm
           tripData={tripData}
           accounts={accounts}
           ledger={ledger}
           onDone={onClose}
-          onSwitchToExchange={() => setTab('exchange')}
+          onCreateWallet={() => setInlineWalletReturnTab('expense')}
         />
       )}
-      {target?.mode === 'new' && tab === 'exchange' && (
-        <TransferForm tripData={tripData} accounts={accounts} onDone={onClose} />
-      )}
-      {target?.mode === 'new' && tab === 'check' && (
-        <BalanceCheckForm
+      {!isShowingWalletForm && target?.mode === 'new' && tab === 'exchange' && (
+        <TransferForm
+          key={`ex-${lastCreatedWalletId ?? target.walletId ?? 'default'}-${target.transferType ?? 'fund'}`}
           tripData={tripData}
-          initialWalletId={target.walletId}
+          accounts={accounts}
+          initialWalletId={lastCreatedWalletId ?? target.walletId}
+          initialType={target.transferType}
+          onCreateWallet={() => setInlineWalletReturnTab('exchange')}
           onDone={onClose}
-          onSwitchToExchange={() => setTab('exchange')}
         />
       )}
-      {target?.mode === 'new' && tab === 'settlement' && (
+      {!isShowingWalletForm && target?.mode === 'new' && tab === 'check' && (
+        <BalanceCheckForm
+          key={`chk-${lastCreatedWalletId ?? target.walletId ?? 'default'}-${target.prefillExpected ? 'pre' : 'blank'}`}
+          tripData={tripData}
+          initialWalletId={lastCreatedWalletId ?? target.walletId}
+          prefillExpected={target.prefillExpected}
+          onDone={onClose}
+          onCreateWallet={() => setInlineWalletReturnTab('check')}
+        />
+      )}
+      {!isShowingWalletForm && target?.mode === 'new' && tab === 'settlement' && (
         <SettlementForm tripData={tripData} ledger={ledger} onDone={onClose} />
       )}
     </BottomSheet>

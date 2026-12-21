@@ -21,6 +21,8 @@ export type CategoryId =
   | 'fees'
   | 'misc';
 
+export type GroundCategoryId = Exclude<CategoryId, 'flights' | 'accommodation'>;
+
 export type ComputedBucket =
   | 'unlogged'
   | 'leftover'
@@ -114,7 +116,6 @@ export interface Expense {
   share: Minor; // OUR UNIT'S share (negative = refund)
   paidBy: 'me' | 'friend';
   payment?: Payment; // required when paidBy === 'me'
-  excludeFromTripCost: boolean; // shopping / gifts
   rateOverride?: DecimalString;
   flight?: FlightDetails;
   stay?: StayDetails;
@@ -200,16 +201,32 @@ export interface LedgerWarning {
   currency?: CurrencyCode;
 }
 
+export interface TripSpending {
+  /** On-the-ground spending: all categories except flights & accommodation + unlogged cash */
+  groundSGD: Big;
+  /** Breakdown for the on-the-ground stats chart (excludes flights, accommodation, leftover, group) */
+  groundByCategory: Record<GroundCategoryId | 'unlogged', Big>;
+  /** Daily on-the-ground spend (excludes flights & accommodation) */
+  groundByDay: { date: ISODate; sgd: Big }[];
+  /** Flights + accommodation shares */
+  bookingsSGD: Big;
+  /** Unlogged cash (SGD) */
+  unloggedSGD: Big;
+  /** Remaining / leftover cash in wallets (SGD) */
+  leftoverSGD: Big;
+  /** Total spent so far: bookings + ground (all shares + unlogged cash, excluding cash on hand) */
+  spentSoFarSGD: Big;
+}
+
 export interface TripLedger {
-  totalSGD: Big; // everything that left your accounts (net)
-  tripCostSGD: Big; // total - shares marked excludeFromTripCost
-  excludedSGD: Big; // sum of shares marked excludeFromTripCost
-  perPersonSGD: Big; // tripCost / unitSize
-  perDaySGD: Big | null; // tripCost / trip days (null if no valid date range)
+  totalSGD: Big; // everything that left your accounts (net money out)
+  perPersonSGD: Big; // totalSGD / unitSize
+  perDaySGD: Big | null; // groundSGD / trip days (null if no valid date range)
   tripDays: number | null;
   byCategory: Record<CategoryId | ComputedBucket, Big>;
   byDay: { date: ISODate; sgd: Big }[];
   byPlace: { place: string; sgd: Big }[];
+  spending: TripSpending;
   wallets: WalletState[];
   expenseValuations: Record<ID, ExpenseValuation>;
   sources: {
@@ -220,6 +237,8 @@ export interface TripLedger {
   group: {
     owedLocal: Record<CurrencyCode, Minor>;
     oweLocal: Record<CurrencyCode, Minor>;
+    /** Net local balance per currency (owed - owe; positive = friends owe us, negative = we owe) */
+    netLocal: Record<CurrencyCode, Minor>;
     netValuedSGD: Big;
     settledSGD: Big;
     unsettledSGD: Big;

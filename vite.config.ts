@@ -55,6 +55,17 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom', 'react-router-dom'],
+          charts: ['recharts'],
+          storage: ['dexie', 'dexie-react-hooks', 'zod', 'big.js'],
+        },
+      },
+    },
+  },
   test: {
     globals: false,
     environment: 'node',
