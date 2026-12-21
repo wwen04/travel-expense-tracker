@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -17,56 +17,78 @@ interface BalanceCheckFormProps {
   tripData: TripData;
   existing?: BalanceCheck;
   initialWalletId?: string;
+  prefillExpected?: boolean;
   onDone: () => void;
-  onSwitchToExchange?: () => void;
+  onCreateWallet?: () => void;
+}
+
+function computeExpectedAtDate(
+  tripData: TripData,
+  walletId: string,
+  date: string,
+): number {
+  const wallet = tripData.wallets.find((w) => w.id === walletId);
+  if (!wallet) return 0;
+  let funded = 0;
+  let convertedBack = 0;
+  for (const t of tripData.transfers) {
+    if (t.walletId === wallet.id && t.date <= date) {
+      if (t.type === 'fund') funded += t.localAmount;
+      else convertedBack += t.localAmount;
+    }
+  }
+  let spent = 0;
+  for (const e of tripData.expenses) {
+    if (
+      e.paidBy === 'me' &&
+      e.payment?.method === 'wallet' &&
+      e.payment.walletId === wallet.id &&
+      e.date <= date
+    ) {
+      spent += e.payment.total;
+    }
+  }
+  return wallet.openingBalance + funded - convertedBack - spent;
 }
 
 export function BalanceCheckForm({
   tripData,
   existing,
   initialWalletId,
+  prefillExpected = false,
   onDone,
-  onSwitchToExchange,
+  onCreateWallet,
 }: BalanceCheckFormProps) {
-  const { trip, wallets, transfers, expenses } = tripData;
+  const { trip, wallets } = tripData;
   const { showToast } = useToast();
 
-  const [walletId, setWalletId] = useState(
-    existing?.walletId ?? initialWalletId ?? wallets[0]?.id ?? '',
-  );
-  const [date, setDate] = useState(existing?.date ?? todayISO());
+  const defaultWalletId = existing?.walletId ?? initialWalletId ?? wallets[0]?.id ?? '';
+  const defaultDate = existing?.date ?? todayISO();
+
+  const [walletId, setWalletId] = useState(defaultWalletId);
+  const [date, setDate] = useState(defaultDate);
   const selectedWallet = wallets.find((w) => w.id === walletId);
 
   const [countedText, setCountedText] = useState<string>(() => {
-    if (!existing) return '';
-    const w = wallets.find((item) => item.id === existing.walletId);
-    return fromMinor(existing.counted, w?.currency ?? 'VND').toString();
+    if (existing) {
+      const w = wallets.find((item) => item.id === existing.walletId);
+      return fromMinor(existing.counted, w?.currency ?? 'VND').toString();
+    }
+    if (prefillExpected && defaultWalletId) {
+      const w = wallets.find((item) => item.id === defaultWalletId);
+      if (w) {
+        const exp = Math.max(0, computeExpectedAtDate(tripData, w.id, defaultDate));
+        return fromMinor(exp, w.currency).toString();
+      }
+    }
+    return '';
   });
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const expectedAtDate = useMemo(() => {
-    if (!selectedWallet) return 0;
-    let funded = 0;
-    let convertedBack = 0;
-    for (const t of transfers) {
-      if (t.walletId === selectedWallet.id && t.date <= date) {
-        if (t.type === 'fund') funded += t.localAmount;
-        else convertedBack += t.localAmount;
-      }
-    }
-    let spent = 0;
-    for (const e of expenses) {
-      if (
-        e.paidBy === 'me' &&
-        e.payment?.method === 'wallet' &&
-        e.payment.walletId === selectedWallet.id &&
-        e.date <= date
-      ) {
-        spent += e.payment.total;
-      }
-    }
-    return selectedWallet.openingBalance + funded - convertedBack - spent;
-  }, [selectedWallet, transfers, expenses, date]);
+  const expectedAtDate = useMemo(
+    () => (selectedWallet ? computeExpectedAtDate(tripData, selectedWallet.id, date) : 0),
+    [tripData, selectedWallet, date],
+  );
 
   const parsedCounted = selectedWallet ? parseAmountInput(countedText, selectedWallet.currency) : null;
   const unloggedDiff = parsedCounted !== null ? expectedAtDate - parsedCounted : null;
@@ -109,8 +131,11 @@ export function BalanceCheckForm({
         <p className="text-sm text-muted-foreground">
           You don&apos;t have any cash or app wallets in this trip yet.
         </p>
-        {onSwitchToExchange && (
-          <Button onClick={onSwitchToExchange}>Create a Wallet / Exchange First</Button>
+        {onCreateWallet && (
+          <Button onClick={onCreateWallet}>
+            <Plus className="w-4 h-4" />
+            New Wallet
+          </Button>
         )}
       </div>
     );
@@ -154,9 +179,22 @@ export function BalanceCheckForm({
         {selectedWallet && (
           <>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-muted-foreground">
-                Amount Counted in Hand ({selectedWallet.currency})
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-muted-foreground">
+                  Amount Counted in Hand ({selectedWallet.currency})
+                </label>
+                {expectedAtDate >= 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCountedText(fromMinor(expectedAtDate, selectedWallet.currency).toString())
+                    }
+                    className="text-xs font-semibold text-primary font-money cursor-pointer"
+                  >
+                    Use expected ({formatMoney(expectedAtDate, selectedWallet.currency, { showCode: false, compact: true })})
+                  </button>
+                )}
+              </div>
               <input
                 type="text"
                 inputMode="decimal"

@@ -28,7 +28,7 @@ interface ExpenseFormProps {
   ledger: TripLedger;
   existing?: Expense;
   onDone: () => void;
-  onSwitchToExchange?: () => void;
+  onCreateWallet?: () => void;
 }
 
 export function ExpenseForm({
@@ -37,7 +37,7 @@ export function ExpenseForm({
   ledger,
   existing,
   onDone,
-  onSwitchToExchange,
+  onCreateWallet,
 }: ExpenseFormProps) {
   const { trip, wallets } = tripData;
   const { showToast } = useToast();
@@ -86,9 +86,6 @@ export function ExpenseForm({
   const [description, setDescription] = useState(existing?.description ?? '');
   const [date, setDate] = useState(existing?.date ?? todayISO());
   const [place, setPlace] = useState(existing?.place ?? '');
-  const [excludeFromTripCost, setExcludeFromTripCost] = useState(
-    existing?.excludeFromTripCost ?? false,
-  );
   const [rateOverride, setRateOverride] = useState(existing?.rateOverride ?? '');
   const [note, setNote] = useState(existing?.note ?? '');
 
@@ -141,9 +138,6 @@ export function ExpenseForm({
 
   function handleCategoryPick(cat: CategoryId) {
     setCategory(cat);
-    if (!existing) {
-      setExcludeFromTripCost(CATEGORY_MAP[cat].defaultExcludeFromTripCost);
-    }
   }
 
   function applyEqualSplit(nextN: number) {
@@ -231,7 +225,6 @@ export function ExpenseForm({
       share: parsedShare,
       paidBy,
       payment,
-      excludeFromTripCost,
       rateOverride: rateOverride.trim() || undefined,
       flight,
       stay,
@@ -328,20 +321,20 @@ export function ExpenseForm({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-muted-foreground">Paid With</label>
-              {onSwitchToExchange && wallets.length === 0 && (
+              {onCreateWallet && wallets.length === 0 && (
                 <button
                   type="button"
-                  onClick={onSwitchToExchange}
+                  onClick={onCreateWallet}
                   className="text-xs font-semibold text-primary cursor-pointer"
                 >
-                  + Add Cash / App Wallet
+                  + New Wallet
                 </button>
               )}
             </div>
             {wallets.length === 0 && activeAccounts.length === 0 ? (
               <div className="rounded-xl bg-warn-soft text-warn p-3 text-xs">
-                No wallets or accounts yet. Add a wallet via the <strong>Exchange</strong> tab or add
-                a card in <strong>Settings</strong>.
+                No wallets or accounts yet. Create a wallet from the <strong>Wallets</strong> tab or
+                add a card in <strong>Settings</strong>.
               </div>
             ) : (
               <select
@@ -634,17 +627,7 @@ export function ExpenseForm({
           </div>
         )}
 
-        {/* Exclude from trip cost & optional note/rate override */}
-        <label className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-subtle text-xs cursor-pointer">
-          <span className="font-medium">Exclude from trip cost (shopping / gifts)</span>
-          <input
-            type="checkbox"
-            checked={excludeFromTripCost}
-            onChange={(e) => setExcludeFromTripCost(e.target.checked)}
-            className="w-4 h-4 accent-primary cursor-pointer"
-          />
-        </label>
-
+        {/* Optional note & rate override */}
         <div className="grid grid-cols-2 gap-2">
           <input
             type="text"

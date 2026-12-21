@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react';
+import { CheckCircle2, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -29,13 +29,22 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
   const { trip } = tripData;
   const { showToast } = useToast();
 
+  const netValued = ledger.group.netValuedSGD;
+  const unsettled = ledger.group.unsettledSGD;
+
   const [direction, setDirection] = useState<'received' | 'paid'>(
-    existing?.direction ?? (ledger.group.netValuedSGD.gte(0) ? 'received' : 'paid'),
+    existing?.direction ?? (netValued.gte(0) ? 'received' : 'paid'),
   );
   const [currency, setCurrency] = useState<HomeCurrency>(existing?.currency ?? 'SGD');
-  const [amountText, setAmountText] = useState<string>(() =>
-    existing ? fromMinor(existing.amount, existing.currency).toString() : '',
-  );
+  const [amountText, setAmountText] = useState<string>(() => {
+    if (existing) {
+      return fromMinor(existing.amount, existing.currency).toString();
+    }
+    if (!ledger.group.isSettled && unsettled.abs().gte('0.01')) {
+      return unsettled.abs().toFixed(2);
+    }
+    return '';
+  });
   const [rateOverride, setRateOverride] = useState(existing?.rateOverride ?? '');
   const [date, setDate] = useState(existing?.date ?? todayISO());
   const [note, setNote] = useState(existing?.note ?? '');
@@ -47,8 +56,10 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
       ? toSGD(parsedAmount, currency, trip.rates, rateOverride.trim() || undefined)
       : null;
 
-  const owedEntries = Object.entries(ledger.group.owedLocal);
-  const oweEntries = Object.entries(ledger.group.oweLocal);
+  const netLocalEntries = Object.entries(ledger.group.netLocal);
+  const isAllSquare =
+    netLocalEntries.length === 0 && netValued.abs().lt('0.005') && tripData.settlements.length === 0;
+  const isFriendsOwe = netValued.gt(0);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -89,30 +100,40 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
     <>
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         <p className="text-xs text-muted-foreground">
-          Record the final Splitwise payback in SGD or MYR. Money received lowers your trip total;
-          money paid raises it.
+          Record the net Splitwise payback in SGD or MYR. Edit the prefilled estimate to match what
+          you actually transferred.
         </p>
 
-        {/* Reference current group balances */}
-        {(owedEntries.length > 0 || oweEntries.length > 0) && (
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="p-2.5 rounded-xl bg-owed-soft text-owed">
-              <div className="opacity-85">I am owed</div>
-              <div className="font-money font-bold mt-0.5">
-                {owedEntries.length > 0
-                  ? owedEntries.map(([c, m]) => formatMoney(m, c, { compact: true })).join(', ')
-                  : '0'}
-              </div>
-            </div>
-            <div className="p-2.5 rounded-xl bg-owe-soft text-owe">
-              <div className="opacity-85">I owe</div>
-              <div className="font-money font-bold mt-0.5">
-                {oweEntries.length > 0
-                  ? oweEntries.map(([c, m]) => formatMoney(m, c, { compact: true })).join(', ')
-                  : '0'}
-              </div>
-            </div>
+        {/* Single Net Group Balance Reference */}
+        {isAllSquare ? (
+          <div className="p-3 rounded-xl bg-owed-soft text-owed text-xs font-bold flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            All square — your group expenses net to zero.
           </div>
+        ) : (
+          (netLocalEntries.length > 0 || netValued.abs().gte('0.005')) && (
+            <div
+              className={`p-3 rounded-xl text-xs space-y-0.5 ${
+                isFriendsOwe ? 'bg-owed-soft text-owed' : 'bg-owe-soft text-owe'
+              }`}
+            >
+              <div className="opacity-85">
+                {isFriendsOwe ? 'Net: Friends owe you' : 'Net: You owe friends'}
+              </div>
+              <div className="font-money font-bold text-sm">
+                {netLocalEntries.length > 0
+                  ? netLocalEntries
+                      .map(([c, m]) => formatMoney(Math.abs(m), c, { compact: true }))
+                      .join(' · ')
+                  : formatSGD(netValued.abs())}
+                {netLocalEntries.length > 0 && (
+                  <span className="font-normal opacity-85 ml-1.5">
+                    (~{formatSGD(netValued.abs())})
+                  </span>
+                )}
+              </div>
+            </div>
+          )
         )}
 
         <div className="grid grid-cols-2 gap-2 text-xs font-semibold">

@@ -1,4 +1,4 @@
-import type { CategoryId, ComputedBucket } from './types';
+import type { CategoryId, ComputedBucket, GroundCategoryId } from './types';
 
 export interface CategoryMeta {
   id: CategoryId;
@@ -6,7 +6,6 @@ export interface CategoryMeta {
   shortLabel: string;
   emoji: string;
   color: string;
-  defaultExcludeFromTripCost: boolean;
 }
 
 export const CATEGORIES: readonly CategoryMeta[] = [
@@ -16,7 +15,6 @@ export const CATEGORIES: readonly CategoryMeta[] = [
     shortLabel: 'Flights',
     emoji: '✈️',
     color: '#2563EB',
-    defaultExcludeFromTripCost: false,
   },
   {
     id: 'accommodation',
@@ -24,7 +22,6 @@ export const CATEGORIES: readonly CategoryMeta[] = [
     shortLabel: 'Stay',
     emoji: '🏨',
     color: '#7C3AED',
-    defaultExcludeFromTripCost: false,
   },
   {
     id: 'food',
@@ -32,7 +29,6 @@ export const CATEGORIES: readonly CategoryMeta[] = [
     shortLabel: 'Food',
     emoji: '🍜',
     color: '#EA580C',
-    defaultExcludeFromTripCost: false,
   },
   {
     id: 'transport',
@@ -40,7 +36,6 @@ export const CATEGORIES: readonly CategoryMeta[] = [
     shortLabel: 'Transport',
     emoji: '🚕',
     color: '#0284C7',
-    defaultExcludeFromTripCost: false,
   },
   {
     id: 'activities',
@@ -48,7 +43,6 @@ export const CATEGORIES: readonly CategoryMeta[] = [
     shortLabel: 'Activities',
     emoji: '🎟️',
     color: '#0F766E',
-    defaultExcludeFromTripCost: false,
   },
   {
     id: 'shopping',
@@ -56,7 +50,6 @@ export const CATEGORIES: readonly CategoryMeta[] = [
     shortLabel: 'Shopping',
     emoji: '🛍️',
     color: '#DB2777',
-    defaultExcludeFromTripCost: true,
   },
   {
     id: 'gifts',
@@ -64,7 +57,6 @@ export const CATEGORIES: readonly CategoryMeta[] = [
     shortLabel: 'Gifts',
     emoji: '🎁',
     color: '#9333EA',
-    defaultExcludeFromTripCost: true,
   },
   {
     id: 'connectivity',
@@ -72,7 +64,6 @@ export const CATEGORIES: readonly CategoryMeta[] = [
     shortLabel: 'SIM',
     emoji: '📶',
     color: '#65A30D',
-    defaultExcludeFromTripCost: false,
   },
   {
     id: 'fees',
@@ -80,7 +71,6 @@ export const CATEGORIES: readonly CategoryMeta[] = [
     shortLabel: 'Fees',
     emoji: '🛂',
     color: '#64748B',
-    defaultExcludeFromTripCost: false,
   },
   {
     id: 'misc',
@@ -88,11 +78,27 @@ export const CATEGORIES: readonly CategoryMeta[] = [
     shortLabel: 'Misc',
     emoji: '📦',
     color: '#78716C',
-    defaultExcludeFromTripCost: false,
   },
 ] as const;
 
 export const CATEGORY_IDS: readonly CategoryId[] = CATEGORIES.map((c) => c.id);
+
+export const BOOKING_CATEGORY_IDS: readonly CategoryId[] = ['flights', 'accommodation'] as const;
+
+export const GROUND_CATEGORY_IDS: readonly GroundCategoryId[] = [
+  'food',
+  'transport',
+  'activities',
+  'shopping',
+  'gifts',
+  'connectivity',
+  'fees',
+  'misc',
+] as const;
+
+export function isBookingCategory(id: CategoryId): boolean {
+  return id === 'flights' || id === 'accommodation';
+}
 
 export const CATEGORY_MAP: Record<CategoryId, CategoryMeta> = Object.fromEntries(
   CATEGORIES.map((c) => [c.id, c]),
@@ -126,7 +132,7 @@ export const COMPUTED_BUCKETS: Record<ComputedBucket, ComputedBucketMeta> = {
   },
   settlementAdjustment: {
     id: 'settlementAdjustment',
-    label: 'Settlement FX Adjustment',
+    label: 'Settlement FX Difference',
     emoji: '⚖️',
     color: '#94A3B8',
   },

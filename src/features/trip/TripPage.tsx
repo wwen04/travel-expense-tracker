@@ -3,12 +3,15 @@ import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { useTripLedger } from '@/db';
-import { formatSGD } from '@/domain';
+import { deriveTripStatus } from '@/domain';
 import { QuickAddSheet, type QuickAddTarget } from '@/features/forms/QuickAddSheet';
+import { todayISO } from '@/lib/dates';
 import { EntriesTab } from './EntriesTab';
+import { SummaryTab } from './SummaryTab';
 import { TripEditorSheet } from './TripEditorSheet';
+import { WalletsTab } from './WalletsTab';
 
-type TripTab = 'summary' | 'moneyflow' | 'entries';
+type TripTab = 'wallets' | 'entries' | 'summary';
 
 export function TripPage() {
   const { tripId } = useParams<{ tripId: string }>();
@@ -18,14 +21,6 @@ export function TripPage() {
 
   const [editTripOpen, setEditTripOpen] = useState(false);
   const [sheetTarget, setSheetTarget] = useState<QuickAddTarget | null>(null);
-
-  const rawTab = searchParams.get('tab');
-  const activeTab: TripTab =
-    rawTab === 'summary' || rawTab === 'moneyflow' || rawTab === 'entries' ? rawTab : 'summary';
-
-  function setTab(next: TripTab) {
-    setSearchParams({ tab: next }, { replace: true });
-  }
 
   if (loading) {
     return (
@@ -53,6 +48,37 @@ export function TripPage() {
   }
 
   const { trip } = data;
+  const tripStatus = deriveTripStatus(trip, todayISO());
+  const isOngoing = tripStatus === 'ongoing';
+
+  // Status-aware tab order and default tab
+  const orderedTabs: { id: TripTab; label: string }[] = isOngoing
+    ? [
+        { id: 'wallets', label: 'Wallets' },
+        { id: 'entries', label: 'Entries' },
+        { id: 'summary', label: 'Summary' },
+      ]
+    : [
+        { id: 'summary', label: 'Summary' },
+        { id: 'entries', label: 'Entries' },
+        { id: 'wallets', label: 'Wallets' },
+      ];
+
+  const defaultTab: TripTab = isOngoing ? 'wallets' : 'summary';
+  const rawTab = searchParams.get('tab');
+  const activeTab: TripTab =
+    rawTab === 'wallets' || rawTab === 'moneyflow'
+      ? 'wallets'
+      : rawTab === 'entries'
+        ? 'entries'
+        : rawTab === 'summary'
+          ? 'summary'
+          : defaultTab;
+
+  function setTab(next: TripTab) {
+    setSearchParams({ tab: next }, { replace: true });
+  }
+
   const routeSubtitle =
     trip.places && trip.places.length > 0
       ? `${trip.places.join(' → ')} · ${trip.unitSize} pax`
@@ -60,7 +86,7 @@ export function TripPage() {
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      {/* Sticky Header + Tabs */}
+      {/* Sticky Header + Status-Aware Tabs */}
       <header className="sticky top-0 z-20 bg-background/95 backdrop-blur border-b border-border">
         <div className="max-w-2xl mx-auto px-4 pt-3 pb-2.5 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
@@ -90,13 +116,7 @@ export function TripPage() {
           </div>
 
           <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-subtle text-xs font-semibold">
-            {(
-              [
-                { id: 'summary', label: 'Summary' },
-                { id: 'moneyflow', label: 'Money Flow' },
-                { id: 'entries', label: 'Entries' },
-              ] as { id: TripTab; label: string }[]
-            ).map((t) => (
+            {orderedTabs.map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -115,55 +135,27 @@ export function TripPage() {
       </header>
 
       <main className="max-w-2xl mx-auto px-4 py-4 pb-28">
-        {activeTab === 'summary' && (
-          <div className="rounded-2xl bg-surface border border-border p-5 space-y-3">
-            <div className="text-xs text-muted-foreground">Trip Cost (excl. shopping)</div>
-            <div className="font-money text-2xl font-bold">{formatSGD(ledger.tripCostSGD)}</div>
-            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-border text-xs">
-              <div>
-                <div className="text-muted-foreground">Incl. Shopping</div>
-                <div className="font-money font-bold mt-0.5">{formatSGD(ledger.totalSGD)}</div>
-              </div>
-              <div>
-                <div className="text-muted-foreground">Per Person</div>
-                <div className="font-money font-bold mt-0.5">{formatSGD(ledger.perPersonSGD)}</div>
-              </div>
-              <div>
-                <div className="text-muted-foreground">Per Day</div>
-                <div className="font-money font-bold mt-0.5">
-                  {ledger.perDaySGD ? formatSGD(ledger.perDaySGD) : '—'}
-                </div>
-              </div>
-            </div>
-            <p className="text-xs text-muted-foreground pt-1">
-              Full category charts and daily breakdown will be added in Phase 5.
-            </p>
-          </div>
+        {activeTab === 'wallets' && (
+          <WalletsTab
+            tripData={data}
+            accounts={accounts}
+            ledger={ledger}
+            tripStatus={tripStatus}
+            onOpenSheet={(target) => setSheetTarget(target)}
+            onOpenSummary={() => setTab('summary')}
+          />
         )}
 
-        {activeTab === 'moneyflow' && (
-          <div className="rounded-2xl bg-surface border border-border p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="text-sm font-bold">Wallets &amp; Money Flow</div>
-              <Button
-                variant="soft"
-                size="sm"
-                onClick={() => setSheetTarget({ mode: 'new', tab: 'exchange' })}
-              >
-                + Exchange
-              </Button>
-            </div>
-            <div className="text-xs text-muted-foreground">
-              {ledger.wallets.length} wallet(s) · Net money out:{' '}
-              <span className="font-money font-bold text-foreground">
-                {formatSGD(ledger.totalSGD)}
-              </span>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Full wallet cards, estimated card queue, Splitwise group panel, and reconciliation
-              proof will be added in Phase 5.
-            </p>
-          </div>
+        {activeTab === 'summary' && (
+          <SummaryTab
+            tripData={data}
+            accounts={accounts}
+            ledger={ledger}
+            tripStatus={tripStatus}
+            onOpenWallets={() => setTab('wallets')}
+            onOpenSheet={(target) => setSheetTarget(target)}
+            onEditTrip={() => setEditTripOpen(true)}
+          />
         )}
 
         {activeTab === 'entries' && (

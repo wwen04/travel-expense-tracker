@@ -111,7 +111,6 @@ describe('computeTripLedger', () => {
           share: 42_000,
           paidBy: 'me',
           payment: { method: 'account', accountId: 'dbs', total: 42_000 },
-          excludeFromTripCost: false,
           flight: {
             origin: 'SIN',
             destination: 'HAN',
@@ -135,7 +134,6 @@ describe('computeTripLedger', () => {
           share: 75_000,
           paidBy: 'me',
           payment: { method: 'account', accountId: 'maybank', total: 75_000 },
-          excludeFromTripCost: false,
           stay: { city: 'Hanoi', nights: 4, guests: 2 },
           createdAt: NOW,
           updatedAt: NOW,
@@ -152,7 +150,6 @@ describe('computeTripLedger', () => {
           share: 400_000,
           paidBy: 'me',
           payment: { method: 'wallet', walletId: 'w-cash', total: 1_000_000 },
-          excludeFromTripCost: false,
           createdAt: NOW,
           updatedAt: NOW,
         },
@@ -167,7 +164,6 @@ describe('computeTripLedger', () => {
           currency: 'VND',
           share: 200_000,
           paidBy: 'friend',
-          excludeFromTripCost: false,
           createdAt: NOW,
           updatedAt: NOW,
         },
@@ -183,7 +179,6 @@ describe('computeTripLedger', () => {
           share: 500_000,
           paidBy: 'me',
           payment: { method: 'account', accountId: 'maybank', total: 500_000, billedAmount: 8940 },
-          excludeFromTripCost: false,
           createdAt: NOW,
           updatedAt: NOW,
         },
@@ -199,11 +194,10 @@ describe('computeTripLedger', () => {
           share: 1_654_400,
           paidBy: 'me',
           payment: { method: 'wallet', walletId: 'w-rev', total: 1_654_400 },
-          excludeFromTripCost: false,
           createdAt: NOW,
           updatedAt: NOW,
         },
-        // Shopping (excluded from trip cost): 400k VND from cash
+        // Shopping (included normally in ground spend): 400k VND from cash
         {
           id: 'e-shop',
           tripId: 'trip-vn',
@@ -215,7 +209,6 @@ describe('computeTripLedger', () => {
           share: 400_000,
           paidBy: 'me',
           payment: { method: 'wallet', walletId: 'w-cash', total: 400_000 },
-          excludeFromTripCost: true,
           createdAt: NOW,
           updatedAt: NOW,
         },
@@ -272,17 +265,28 @@ describe('computeTripLedger', () => {
     expectClose(ledger.byCategory.transport, new Big(88));
     expectClose(ledger.byCategory.activities, new Big('89.40').div('3.30'));
 
-    // Excluded shopping separated from tripCost
+    // Spending split: bookings vs on-the-ground (incl. shopping + unlogged, excl. leftover)
+    const expectedBookingsSGD = new Big(420).plus(new Big(750).div('3.30'));
     const expectedShopSGD = new Big(600).div('3.30').div(3_400_000).times(400_000);
-    expectClose(ledger.excludedSGD, expectedShopSGD);
-    expectClose(ledger.tripCostSGD, expectedTotal.minus(expectedShopSGD));
+    expectClose(ledger.spending.bookingsSGD, expectedBookingsSGD);
+    expectClose(ledger.spending.groundByCategory.shopping, expectedShopSGD);
+    expectClose(ledger.spending.spentSoFarSGD, expectedBookingsSGD.plus(ledger.spending.groundSGD));
+    // spentSoFar excludes leftover cash and settlement adjustment
+    expectClose(
+      ledger.totalSGD,
+      ledger.spending.spentSoFarSGD
+        .plus(ledger.spending.leftoverSGD)
+        .plus(ledger.group.adjustmentSGD),
+    );
     expect(ledger.tripDays).toBe(5);
-    expectClose(ledger.perPersonSGD, ledger.tripCostSGD.div(2));
-    expectClose(ledger.perDaySGD!, ledger.tripCostSGD.div(5));
+    expectClose(ledger.perPersonSGD, ledger.totalSGD.div(2));
+    // perDaySGD is ground spend per day (excludes flights & accommodation)
+    expectClose(ledger.perDaySGD!, ledger.spending.groundSGD.div(5));
 
     // Group balances
     expect(ledger.group.owedLocal).toEqual({ VND: 600_000 });
     expect(ledger.group.oweLocal).toEqual({ VND: 200_000 });
+    expect(ledger.group.netLocal).toEqual({ VND: 400_000 });
     expect(ledger.group.isSettled).toBe(true);
     expectClose(ledger.group.settledSGD, new Big(21));
     expectClose(ledger.group.unsettledSGD, new Big(0));
@@ -340,7 +344,6 @@ describe('computeTripLedger', () => {
             share: 43_000,
             paidBy: 'me',
             payment: { method: 'wallet', walletId: 'w-cash', total: 100_000 },
-            excludeFromTripCost: false,
             createdAt: NOW,
             updatedAt: NOW,
           },
@@ -353,7 +356,6 @@ describe('computeTripLedger', () => {
             currency: 'VND',
             share: 55_000,
             paidBy: 'friend',
-            excludeFromTripCost: false,
             createdAt: NOW,
             updatedAt: NOW,
           },
@@ -371,9 +373,104 @@ describe('computeTripLedger', () => {
     // Group: owed 57k, owe 55k -> net +2k VND = SGD 0.10 unsettled
     expect(ledger.group.owedLocal).toEqual({ VND: 57_000 });
     expect(ledger.group.oweLocal).toEqual({ VND: 55_000 });
+    expect(ledger.group.netLocal).toEqual({ VND: 2_000 });
     expect(ledger.group.isSettled).toBe(false);
     expectClose(ledger.group.unsettledSGD, new Big('0.10'));
     expectClose(ledger.totalSGD, new Big(100));
+    // Spent so far is SGD 4.90 (excludes the 1.9M VND still on hand and unsettled group balance)
+    expectClose(ledger.spending.spentSoFarSGD, new Big('4.90'));
+  });
+
+  it('marks group balance as all square when multi-round group payments net to zero', () => {
+    // 4-person group, our unit = 2:
+    // 1) I paid 100k split equally -> our share 50k, owed +50k
+    // 2) Friend A paid 60k on group's behalf -> our share 30k, owe +30k
+    // 3) Friend B paid 40k on group's behalf -> our share 20k, owe +20k
+    // Net = 50k - 30k - 20k = 0 -> all square, no settlement needed!
+    const wallet: Wallet = {
+      id: 'w-cash',
+      tripId: 'trip-vn',
+      name: 'VND Cash',
+      kind: 'cash',
+      currency: 'VND',
+      openingBalance: 0,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+
+    const ledger = computeTripLedger(
+      {
+        trip: baseTrip({ unitSize: 2, isGroupTrip: true }),
+        wallets: [wallet],
+        transfers: [
+          {
+            id: 'tr-1',
+            tripId: 'trip-vn',
+            walletId: 'w-cash',
+            date: '2026-12-18',
+            type: 'fund',
+            homeAmount: 10_000, // SGD 100
+            homeCurrency: 'SGD',
+            localAmount: 2_000_000, // 20,000 VND / SGD
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+        expenses: [
+          {
+            id: 'e-1',
+            tripId: 'trip-vn',
+            date: '2026-12-19',
+            category: 'food',
+            description: 'Dinner I paid',
+            currency: 'VND',
+            share: 50_000,
+            paidBy: 'me',
+            payment: { method: 'wallet', walletId: 'w-cash', total: 100_000 },
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+          {
+            id: 'e-2',
+            tripId: 'trip-vn',
+            date: '2026-12-19',
+            category: 'food',
+            description: 'Friend A paid',
+            currency: 'VND',
+            share: 30_000,
+            paidBy: 'friend',
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+          {
+            id: 'e-3',
+            tripId: 'trip-vn',
+            date: '2026-12-19',
+            category: 'transport',
+            description: 'Friend B paid',
+            currency: 'VND',
+            share: 20_000,
+            paidBy: 'friend',
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+        balanceChecks: [],
+        settlements: [],
+      },
+      ACCOUNTS,
+    );
+
+    expect(ledger.group.owedLocal).toEqual({ VND: 50_000 });
+    expect(ledger.group.oweLocal).toEqual({ VND: 50_000 });
+    expect(ledger.group.netLocal).toEqual({});
+    expect(ledger.group.isSettled).toBe(true);
+    expectClose(ledger.group.netValuedSGD, new Big(0));
+    expectClose(ledger.group.unsettledSGD, new Big(0));
+    expectClose(ledger.group.adjustmentSGD, new Big(0));
+    // Our total shares = 50k + 30k + 20k = 100k VND = SGD 5.00
+    expectClose(ledger.spending.spentSoFarSGD, new Big('5.00'));
+    expectClose(ledger.spending.groundSGD, new Big('5.00'));
   });
 
   it('values opening cash from an earlier trip at SGD 0 cost', () => {
@@ -404,7 +501,6 @@ describe('computeTripLedger', () => {
             share: 2_000,
             paidBy: 'me',
             payment: { method: 'wallet', walletId: 'w-jpy', total: 2_000 },
-            excludeFromTripCost: false,
             createdAt: NOW,
             updatedAt: NOW,
           },
@@ -492,7 +588,6 @@ describe('computeTripLedger', () => {
             share: 53_000, // CNY 530.00 -> SGD 100.00 at trip rate 5.30
             paidBy: 'me',
             payment: { method: 'account', accountId: 'dbs', total: 53_000 },
-            excludeFromTripCost: false,
             createdAt: NOW,
             updatedAt: NOW,
           },
@@ -551,7 +646,6 @@ describe('computeTripLedger', () => {
             share: 20_000,
             paidBy: 'me',
             payment: { method: 'account', accountId: 'dbs', total: 20_000 },
-            excludeFromTripCost: false,
             createdAt: NOW,
             updatedAt: NOW,
           },
@@ -565,7 +659,6 @@ describe('computeTripLedger', () => {
             share: -5_000,
             paidBy: 'me',
             payment: { method: 'account', accountId: 'dbs', total: -5_000 },
-            excludeFromTripCost: false,
             createdAt: NOW,
             updatedAt: NOW,
           },
@@ -580,7 +673,6 @@ describe('computeTripLedger', () => {
             share: 200_000,
             paidBy: 'me',
             payment: { method: 'wallet', walletId: 'w-cash', total: 200_000 },
-            excludeFromTripCost: false,
             createdAt: NOW,
             updatedAt: NOW,
           },
@@ -595,7 +687,6 @@ describe('computeTripLedger', () => {
             share: 150_000,
             paidBy: 'me',
             payment: { method: 'wallet', walletId: 'w-cash', total: 150_000 },
-            excludeFromTripCost: false,
             createdAt: NOW,
             updatedAt: NOW,
           },
@@ -634,7 +725,6 @@ describe('computeTripLedger', () => {
       currency: 'VND',
       share: 50_000,
       paidBy: 'me',
-      excludeFromTripCost: false,
       createdAt: NOW,
       updatedAt: NOW,
     });

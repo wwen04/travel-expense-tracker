@@ -229,11 +229,6 @@ export function EntriesTab({ tripData, accounts, ledger, onEdit, onAddNew }: Ent
                             Estimated
                           </span>
                         )}
-                        {e.excludeFromTripCost && (
-                          <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-subtle text-muted-foreground">
-                            Excl. trip cost
-                          </span>
-                        )}
                         {e.place && (
                           <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-subtle text-muted-foreground">
                             <MapPin className="w-2.5 h-2.5" />

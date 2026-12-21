@@ -130,7 +130,6 @@ export const expenseSchema = z
     share: minorSchema,
     paidBy: z.enum(['me', 'friend']),
     payment: paymentSchema.optional(),
-    excludeFromTripCost: z.boolean(),
     rateOverride: positiveDecimalStringSchema.optional(),
     flight: flightDetailsSchema.optional(),
     stay: stayDetailsSchema.optional(),

@@ -94,7 +94,6 @@ describe('Dexie repo and JSON backup/restore', () => {
         share: 43_000,
         paidBy: 'me',
         payment: { method: 'wallet', walletId: cash.id, total: 100_000 },
-        excludeFromTripCost: false,
       },
       database,
     );
@@ -108,7 +107,6 @@ describe('Dexie repo and JSON backup/restore', () => {
         currency: 'VND',
         share: 55_000,
         paidBy: 'friend',
-        excludeFromTripCost: false,
       },
       database,
     );
@@ -285,7 +283,6 @@ describe('Dexie repo and JSON backup/restore', () => {
                 currency: 'SGD',
                 share: 100,
                 paidBy: 'me',
-                excludeFromTripCost: false,
                 createdAt: 1,
                 updatedAt: 1,
               },
@@ -300,6 +297,40 @@ describe('Dexie repo and JSON backup/restore', () => {
     // Original data untouched
     expect(await testDb.trips.count()).toBe(1);
     expect(await testDb.expenses.count()).toBe(2);
+
+    // Backwards compatibility: legacy backup containing excludeFromTripCost parses cleanly
+    const legacy = parseBackupJson(
+      JSON.stringify({
+        app: 'travel-expense-tracker',
+        schemaVersion: 1,
+        exportedAt: '2026-12-20T00:00:00Z',
+        tables: {
+          trips: [],
+          accounts: [],
+          wallets: [],
+          transfers: [],
+          expenses: [
+            {
+              id: 'legacy-exp',
+              tripId: 't1',
+              date: '2026-12-20',
+              category: 'shopping',
+              description: 'Souvenir',
+              currency: 'SGD',
+              share: 1500,
+              paidBy: 'friend',
+              excludeFromTripCost: true,
+              createdAt: 1,
+              updatedAt: 1,
+            },
+          ],
+          settlements: [],
+          balanceChecks: [],
+        },
+      }),
+    );
+    expect(legacy.tables.expenses).toHaveLength(1);
+    expect('excludeFromTripCost' in legacy.tables.expenses[0]).toBe(false);
   });
 
   it('evaluates the 7-day backup reminder accurately', async () => {
