@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { SlidingSegmented } from '@/components/ui/MotionPrimitives';
 import type {
   Account,
   BalanceCheck,
@@ -80,17 +81,17 @@ export function QuickAddSheet({
                 ? 'Edit Settlement'
                 : undefined;
 
-  const tabs: { id: QuickAddTab; label: string }[] = tripData.trip.isGroupTrip
+  const tabs: { value: QuickAddTab; label: string }[] = tripData.trip.isGroupTrip
     ? [
-        { id: 'expense', label: 'Expense' },
-        { id: 'exchange', label: 'Exchange' },
-        { id: 'check', label: 'Check' },
-        { id: 'settlement', label: 'Settle' },
+        { value: 'expense', label: 'Expense' },
+        { value: 'exchange', label: 'Exchange' },
+        { value: 'check', label: 'Check' },
+        { value: 'settlement', label: 'Settle' },
       ]
     : [
-        { id: 'expense', label: 'Expense' },
-        { id: 'exchange', label: 'Exchange' },
-        { id: 'check', label: 'Check' },
+        { value: 'expense', label: 'Expense' },
+        { value: 'exchange', label: 'Exchange' },
+        { value: 'check', label: 'Check' },
       ];
 
   function handleWalletDone(saved?: Wallet) {
@@ -113,22 +114,15 @@ export function QuickAddSheet({
       title={isEditing || isShowingWalletForm ? sheetTitle : undefined}
       headerExtra={
         !isEditing && !isShowingWalletForm ? (
-          <div className="flex gap-1 p-1 rounded-xl bg-subtle text-xs font-semibold">
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTab(t.id)}
-                className={`flex-1 py-1.5 px-2 rounded-lg transition-colors cursor-pointer ${
-                  tab === t.id
-                    ? 'bg-primary text-primary-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <SlidingSegmented<QuickAddTab>
+            layoutId="quick-add-tabs"
+            value={tab}
+            onChange={setTab}
+            options={tabs}
+            buttonClassName="py-1.5 text-[11px]"
+            pillClassName="bg-primary shadow-xs"
+            activeTextClassName="text-primary-foreground"
+          />
         ) : undefined
       }
     >

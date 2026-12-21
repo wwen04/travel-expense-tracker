@@ -42,3 +42,19 @@ export function formatDateRange(start?: ISODate, end?: ISODate): string {
     return `${start} – ${end}`;
   }
 }
+
+export function formatCompactDateRange(start?: ISODate, end?: ISODate): string {
+  if (!start && !end) return 'Dates TBD';
+  if (start && !end) return `From ${formatShortDate(start)}`;
+  if (!start && end) return `Until ${formatShortDate(end)}`;
+  try {
+    const s = parseISO(start!);
+    const e = parseISO(end!);
+    if (s.getFullYear() === e.getFullYear() && s.getMonth() === e.getMonth()) {
+      return `${format(s, 'MMM d')} – ${format(e, 'd')}`;
+    }
+    return `${format(s, 'MMM d')} – ${format(e, 'MMM d')}`;
+  } catch {
+    return `${start} – ${end}`;
+  }
+}

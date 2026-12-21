@@ -1,73 +1,157 @@
 @import 'tailwindcss';
 
 :root {
-  --bg: #f7f6f2;
+  color-scheme: light;
+  --bg: #f4f6fa;
   --surface: #ffffff;
-  --subtle: #efece6;
-  --border: #e4dfd5;
-  --ink: #181a1b;
-  --muted: #64686b;
+  --subtle: #eceff5;
+  --border: rgba(15, 23, 42, 0.08);
+  --shadow-card: 0 10px 26px -8px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
+  --ink: #0f172a;
+  --muted: #64748b;
 
-  --brand: #0f766e;
-  --brand-hover: #115e59;
+  --brand: #0e6ba8;
+  --brand-hover: #0b578a;
   --brand-fg: #ffffff;
-  --brand-soft: #e6f6f4;
+  --brand-soft: #e8f4fc;
 
-  --owed: #15803d;
-  --owed-soft: #dcfce7;
-  --owe: #be123c;
-  --owe-soft: #ffe4e6;
-  --warn: #b45309;
+  --hero: linear-gradient(140deg, #0d253f 0%, #134e6f 54%, #0e7490 100%);
+  --hero-glow: radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.34), transparent 55%);
+
+  --postcard-ongoing:
+    radial-gradient(circle at 85% 18%, rgba(56, 189, 248, 0.38), transparent 52%),
+    linear-gradient(145deg, #0b2540 0%, #124e6e 55%, #0e7490 100%);
+  --postcard-planned:
+    radial-gradient(circle at 80% 20%, rgba(99, 102, 241, 0.2), transparent 55%),
+    linear-gradient(145deg, #d9e5f7 0%, #e6eef9 52%, #dceaf5 100%);
+  --postcard-past:
+    radial-gradient(circle at 80% 20%, rgba(16, 185, 129, 0.16), transparent 55%),
+    linear-gradient(145deg, #e2eae8 0%, #edf2f4 100%);
+  --new-card: linear-gradient(135deg, #ffffff 0%, #e8f4fc 100%);
+
+  --wallet-cash:
+    radial-gradient(circle at 88% 12%, rgba(20, 184, 166, 0.2), transparent 52%),
+    linear-gradient(145deg, #ffffff 0%, #effaf9 100%);
+  --wallet-app:
+    radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.24), transparent 52%),
+    linear-gradient(145deg, #ffffff 0%, #ebf5ff 100%);
+
+  --spotlight-bg: #0f172a;
+  --spotlight-fg: #f8fafc;
+  --dock-bg: rgba(255, 255, 255, 0.92);
+  --dock-border: rgba(15, 23, 42, 0.08);
+
+  --owed: #059669;
+  --owed-soft: #ecfdf5;
+  --owe: #e11d48;
+  --owe-soft: #fff1f2;
+  --warn: #d97706;
   --warn-soft: #fef3c7;
-  --planned: #1d4ed8;
-  --planned-soft: #dbeafe;
+  --planned: #4f46e5;
+  --planned-soft: #eef2ff;
 }
 
 .dark {
-  --bg: #0f1214;
-  --surface: #171c1f;
-  --subtle: #20272b;
-  --border: #2a3338;
-  --ink: #f3f4f6;
-  --muted: #9ca3af;
+  color-scheme: dark;
+  --bg: #090d14;
+  --surface: #121926;
+  --subtle: #1b2436;
+  --border: rgba(255, 255, 255, 0.08);
+  --shadow-card: 0 12px 28px -8px rgba(0, 0, 0, 0.55);
+  --ink: #f1f5f9;
+  --muted: #94a3b8;
 
-  --brand: #2dd4bf;
-  --brand-hover: #14b8a6;
-  --brand-fg: #042f2e;
-  --brand-soft: #134e4a;
+  --brand: #38bdf8;
+  --brand-hover: #0ea5e9;
+  --brand-fg: #082f49;
+  --brand-soft: rgba(56, 189, 248, 0.14);
 
-  --owed: #4ade80;
-  --owed-soft: #14532d;
+  --hero: linear-gradient(140deg, #081526 0%, #0f3554 55%, #134e6f 100%);
+  --hero-glow: radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.28), transparent 55%);
+
+  --postcard-ongoing:
+    radial-gradient(circle at 85% 18%, rgba(56, 189, 248, 0.3), transparent 52%),
+    linear-gradient(145deg, #08192e 0%, #0e3b5a 55%, #125673 100%);
+  --postcard-planned:
+    radial-gradient(circle at 80% 20%, rgba(129, 140, 248, 0.24), transparent 55%),
+    linear-gradient(145deg, #161f34 0%, #1c2740 100%);
+  --postcard-past:
+    radial-gradient(circle at 80% 20%, rgba(52, 211, 153, 0.16), transparent 55%),
+    linear-gradient(145deg, #131d27 0%, #17232e 100%);
+  --new-card: linear-gradient(135deg, #121926 0%, #13283d 100%);
+
+  --wallet-cash:
+    radial-gradient(circle at 88% 12%, rgba(45, 212, 191, 0.18), transparent 52%),
+    linear-gradient(145deg, #131d2d 0%, #102b33 100%);
+  --wallet-app:
+    radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.2), transparent 52%),
+    linear-gradient(145deg, #131d2e 0%, #102a4a 100%);
+
+  --spotlight-bg: #1e293b;
+  --spotlight-fg: #f8fafc;
+  --dock-bg: rgba(18, 25, 38, 0.9);
+  --dock-border: rgba(255, 255, 255, 0.09);
+
+  --owed: #34d399;
+  --owed-soft: rgba(16, 185, 129, 0.16);
   --owe: #fb7185;
-  --owe-soft: #4c0519;
+  --owe-soft: rgba(244, 63, 94, 0.16);
   --warn: #fbbf24;
-  --warn-soft: #451a03;
-  --planned: #60a5fa;
-  --planned-soft: #172554;
+  --warn-soft: rgba(245, 158, 11, 0.16);
+  --planned: #818cf8;
+  --planned-soft: rgba(99, 102, 241, 0.18);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
-    --bg: #0f1214;
-    --surface: #171c1f;
-    --subtle: #20272b;
-    --border: #2a3338;
-    --ink: #f3f4f6;
-    --muted: #9ca3af;
+    color-scheme: dark;
+    --bg: #090d14;
+    --surface: #121926;
+    --subtle: #1b2436;
+    --border: rgba(255, 255, 255, 0.08);
+    --shadow-card: 0 12px 28px -8px rgba(0, 0, 0, 0.55);
+    --ink: #f1f5f9;
+    --muted: #94a3b8;
 
-    --brand: #2dd4bf;
-    --brand-hover: #14b8a6;
-    --brand-fg: #042f2e;
-    --brand-soft: #134e4a;
+    --brand: #38bdf8;
+    --brand-hover: #0ea5e9;
+    --brand-fg: #082f49;
+    --brand-soft: rgba(56, 189, 248, 0.14);
 
-    --owed: #4ade80;
-    --owed-soft: #14532d;
+    --hero: linear-gradient(140deg, #081526 0%, #0f3554 55%, #134e6f 100%);
+    --hero-glow: radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.28), transparent 55%);
+
+    --postcard-ongoing:
+      radial-gradient(circle at 85% 18%, rgba(56, 189, 248, 0.3), transparent 52%),
+      linear-gradient(145deg, #08192e 0%, #0e3b5a 55%, #125673 100%);
+    --postcard-planned:
+      radial-gradient(circle at 80% 20%, rgba(129, 140, 248, 0.24), transparent 55%),
+      linear-gradient(145deg, #161f34 0%, #1c2740 100%);
+    --postcard-past:
+      radial-gradient(circle at 80% 20%, rgba(52, 211, 153, 0.16), transparent 55%),
+      linear-gradient(145deg, #131d27 0%, #17232e 100%);
+    --new-card: linear-gradient(135deg, #121926 0%, #13283d 100%);
+
+    --wallet-cash:
+      radial-gradient(circle at 88% 12%, rgba(45, 212, 191, 0.18), transparent 52%),
+      linear-gradient(145deg, #131d2d 0%, #102b33 100%);
+    --wallet-app:
+      radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.2), transparent 52%),
+      linear-gradient(145deg, #131d2e 0%, #102a4a 100%);
+
+    --spotlight-bg: #1e293b;
+    --spotlight-fg: #f8fafc;
+    --dock-bg: rgba(18, 25, 38, 0.9);
+    --dock-border: rgba(255, 255, 255, 0.09);
+
+    --owed: #34d399;
+    --owed-soft: rgba(16, 185, 129, 0.16);
     --owe: #fb7185;
-    --owe-soft: #4c0519;
+    --owe-soft: rgba(244, 63, 94, 0.16);
     --warn: #fbbf24;
-    --warn-soft: #451a03;
-    --planned: #60a5fa;
-    --planned-soft: #172554;
+    --warn-soft: rgba(245, 158, 11, 0.16);
+    --planned: #818cf8;
+    --planned-soft: rgba(99, 102, 241, 0.18);
   }
 }
 
@@ -108,4 +192,41 @@
 .font-money {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+.font-amount {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.meridian-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+
+.meridian-hero {
+  background: var(--hero-glow), var(--hero);
+  color: #ffffff;
+}
+
+.meridian-spotlight {
+  background: var(--spotlight-bg);
+  color: var(--spotlight-fg);
+}
+
+.meridian-dock {
+  background: var(--dock-bg);
+  border: 1px solid var(--dock-border);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { Banknote, Plus, Smartphone, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -22,11 +22,7 @@ interface BalanceCheckFormProps {
   onCreateWallet?: () => void;
 }
 
-function computeExpectedAtDate(
-  tripData: TripData,
-  walletId: string,
-  date: string,
-): number {
+function computeExpectedAtDate(tripData: TripData, walletId: string, date: string): number {
   const wallet = tripData.wallets.find((w) => w.id === walletId);
   if (!wallet) return 0;
   let funded = 0;
@@ -90,7 +86,9 @@ export function BalanceCheckForm({
     [tripData, selectedWallet, date],
   );
 
-  const parsedCounted = selectedWallet ? parseAmountInput(countedText, selectedWallet.currency) : null;
+  const parsedCounted = selectedWallet
+    ? parseAmountInput(countedText, selectedWallet.currency)
+    : null;
   const unloggedDiff = parsedCounted !== null ? expectedAtDate - parsedCounted : null;
 
   async function handleSubmit(e: React.FormEvent) {
@@ -144,72 +142,96 @@ export function BalanceCheckForm({
   return (
     <>
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground leading-relaxed">
           Count what&apos;s left in your pocket or app. Any gap between expected and counted becomes{' '}
           <strong className="text-foreground">Unlogged Cash</strong>.
         </p>
 
-        <div className="grid grid-cols-5 gap-2">
-          <div className="col-span-3 space-y-1">
-            <label className="text-xs font-semibold text-muted-foreground">Wallet</label>
-            <select
-              value={walletId}
-              onChange={(e) => setWalletId(e.target.value)}
-              className="w-full h-11 px-3 rounded-xl bg-subtle text-sm font-semibold outline-none"
-            >
-              {wallets.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.kind === 'cash' ? '💵' : '📱'} {w.name} ({w.currency})
-                </option>
-              ))}
-            </select>
+        {/* Wallet Chips + Date */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-1.5">
+            {wallets.map((w) => {
+              const selected = w.id === walletId;
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => setWalletId(w.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold transition-all active:scale-95 cursor-pointer ${
+                    selected
+                      ? 'bg-primary text-primary-foreground shadow-xs'
+                      : 'bg-subtle text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {w.kind === 'cash' ? (
+                    <Banknote className="w-3.5 h-3.5" />
+                  ) : (
+                    <Smartphone className="w-3.5 h-3.5" />
+                  )}
+                  <span>{w.name}</span>
+                </button>
+              );
+            })}
           </div>
-          <div className="col-span-2 space-y-1">
-            <label className="text-xs font-semibold text-muted-foreground">Date</label>
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-muted-foreground">Date</label>
             <input
               type="date"
               required
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full h-11 px-2.5 rounded-xl bg-subtle text-xs font-money outline-none"
+              className="w-full h-10 px-3 rounded-2xl bg-subtle text-xs font-money outline-none"
             />
           </div>
         </div>
 
         {selectedWallet && (
           <>
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-muted-foreground">
-                  Amount Counted in Hand ({selectedWallet.currency})
-                </label>
-                {expectedAtDate >= 0 && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCountedText(fromMinor(expectedAtDate, selectedWallet.currency).toString())
-                    }
-                    className="text-xs font-semibold text-primary font-money cursor-pointer"
-                  >
-                    Use expected ({formatMoney(expectedAtDate, selectedWallet.currency, { showCode: false, compact: true })})
-                  </button>
-                )}
+            {/* Hero Centered Counted Input */}
+            <div className="rounded-[24px] bg-subtle/70 border border-border px-4 py-4 text-center space-y-2">
+              <label
+                htmlFor="balance-check-counted"
+                className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
+              >
+                Counted in Hand ({selectedWallet.currency})
+              </label>
+              <div className="flex items-center justify-center gap-2">
+                <input
+                  id="balance-check-counted"
+                  type="text"
+                  inputMode="decimal"
+                  required
+                  placeholder="0"
+                  value={countedText}
+                  onChange={(e) => setCountedText(e.target.value)}
+                  className="w-44 text-center bg-transparent font-amount text-3xl font-extrabold tracking-tight outline-none placeholder:text-muted-foreground/40"
+                />
+                <span className="px-2.5 py-1 rounded-xl bg-surface border border-border text-xs font-money font-bold">
+                  {selectedWallet.currency}
+                </span>
               </div>
-              <input
-                type="text"
-                inputMode="decimal"
-                required
-                placeholder="e.g. 280k or 0"
-                value={countedText}
-                onChange={(e) => setCountedText(e.target.value)}
-                className="w-full h-12 px-3 rounded-xl bg-subtle font-money text-base font-bold outline-none focus:ring-2 focus:ring-primary"
-              />
+              {expectedAtDate >= 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCountedText(fromMinor(expectedAtDate, selectedWallet.currency).toString())
+                  }
+                  className="px-3 py-1 rounded-full bg-primary-soft text-primary text-[11px] font-bold font-money active:scale-95 transition-transform cursor-pointer"
+                >
+                  Use expected (
+                  {formatMoney(expectedAtDate, selectedWallet.currency, {
+                    showCode: false,
+                    compact: true,
+                  })}
+                  )
+                </button>
+              )}
             </div>
 
             <div className="rounded-2xl bg-subtle p-3.5 space-y-1.5 text-xs font-money">
               <div className="flex justify-between">
                 <span className="font-sans text-muted-foreground">App expected (≤ {date})</span>
-                <span className="font-semibold">
+                <span className="font-bold">
                   {formatMoney(expectedAtDate, selectedWallet.currency)}
                 </span>
               </div>
@@ -217,11 +239,11 @@ export function BalanceCheckForm({
                 <>
                   <div className="flex justify-between">
                     <span className="font-sans text-muted-foreground">You counted</span>
-                    <span className="font-semibold">
+                    <span className="font-bold">
                       {formatMoney(parsedCounted, selectedWallet.currency)}
                     </span>
                   </div>
-                  <div className="flex justify-between pt-1.5 border-t border-border font-bold text-warn">
+                  <div className="flex justify-between pt-1.5 border-t border-border font-extrabold text-warn">
                     <span className="font-sans">→ Unlogged Cash</span>
                     <span>{formatMoney(unloggedDiff ?? 0, selectedWallet.currency)}</span>
                   </div>
@@ -236,6 +258,7 @@ export function BalanceCheckForm({
             <Button
               variant="danger"
               size="lg"
+              aria-label="Delete balance check"
               onClick={() => setConfirmDelete(true)}
               className="px-4"
             >
