@@ -76,7 +76,11 @@ export function ExpenseForm({
       existing.payment.total !== existing.share
     );
   });
-  const [groupN, setGroupN] = useState<number>(Math.max(trip.unitSize + 1, 4));
+  const [groupN, setGroupN] = useState<number>(
+    trip.defaultGroupSize
+      ? Math.max(trip.unitSize + 1, trip.defaultGroupSize)
+      : Math.max(trip.unitSize + 1, 4),
+  );
   const [shareText, setShareText] = useState<string>(() => {
     if (!existing) return '';
     return fromMinor(existing.share, existing.currency).toString();
@@ -96,7 +100,7 @@ export function ExpenseForm({
   const [rateOverride, setRateOverride] = useState(existing?.rateOverride ?? '');
   const [note, setNote] = useState(existing?.note ?? '');
 
-  // Optional flight / stay structured fields
+  // Structured flight / stay fields
   const [flightOrigin, setFlightOrigin] = useState(existing?.flight?.origin ?? 'SIN');
   const [flightDest, setFlightDest] = useState(existing?.flight?.destination ?? '');
   const [flightDepart, setFlightDepart] = useState(
@@ -106,9 +110,11 @@ export function ExpenseForm({
     existing?.flight?.returnDate ?? trip.endDate ?? '',
   );
   const [flightPax, setFlightPax] = useState(existing?.flight?.pax ?? trip.unitSize);
-  const [flightBookedOn, setFlightBookedOn] = useState(existing?.flight?.bookedOn ?? todayISO());
 
-  const [stayCity, setStayCity] = useState(existing?.stay?.city ?? trip.places?.[0] ?? '');
+  const [stayCity, setStayCity] = useState(
+    existing?.stay?.city ?? existing?.place ?? trip.places?.[0] ?? '',
+  );
+  const [stayCityTouched, setStayCityTouched] = useState(Boolean(existing?.stay?.city));
   const [stayNights, setStayNights] = useState(existing?.stay?.nights ?? 2);
   const [stayGuests, setStayGuests] = useState(existing?.stay?.guests ?? trip.unitSize);
 
@@ -142,6 +148,13 @@ export function ExpenseForm({
     if (nextKey.startsWith('wallet:')) {
       const w = wallets.find((item) => item.id === nextKey.slice(7));
       if (w) setCurrency(w.currency);
+    }
+  }
+
+  function handlePlaceChange(nextPlace: string) {
+    setPlace(nextPlace);
+    if (!stayCityTouched && nextPlace.trim()) {
+      setStayCity(nextPlace);
     }
   }
 
@@ -195,26 +208,55 @@ export function ExpenseForm({
       return;
     }
 
+    if (category === 'flights') {
+      if (!flightOrigin.trim() || !flightDest.trim()) {
+        showToast('Enter From and To airport/city for the flight', 'error');
+        return;
+      }
+      if (!flightDepart) {
+        showToast('Select a departure date for the flight', 'error');
+        return;
+      }
+      if (!Number.isFinite(flightPax) || flightPax < 1) {
+        showToast('Flight pax must be at least 1', 'error');
+        return;
+      }
+    }
+
+    if (category === 'accommodation') {
+      if (!stayCity.trim()) {
+        showToast('Enter a city for the stay', 'error');
+        return;
+      }
+      if (!Number.isFinite(stayNights) || stayNights < 1) {
+        showToast('Stay nights must be at least 1', 'error');
+        return;
+      }
+      if (!Number.isFinite(stayGuests) || stayGuests < 1) {
+        showToast('Stay guests must be at least 1', 'error');
+        return;
+      }
+    }
+
     const desc = description.trim() || CATEGORY_MAP[category].label;
 
     const flight =
-      category === 'flights' && flightOrigin.trim() && flightDest.trim()
+      category === 'flights'
         ? {
             origin: flightOrigin.trim().toUpperCase(),
             destination: flightDest.trim().toUpperCase(),
-            departDate: flightDepart || date,
+            departDate: flightDepart,
             returnDate: flightReturn || undefined,
-            pax: Math.max(1, flightPax),
-            bookedOn: flightBookedOn || date,
+            pax: Math.max(1, Math.round(flightPax)),
           }
         : undefined;
 
     const stay =
-      category === 'accommodation' && stayCity.trim()
+      category === 'accommodation'
         ? {
             city: stayCity.trim(),
-            nights: Math.max(1, stayNights),
-            guests: Math.max(1, stayGuests),
+            nights: Math.max(1, Math.round(stayNights)),
+            guests: Math.max(1, Math.round(stayGuests)),
           }
         : undefined;
 
@@ -563,7 +605,7 @@ export function ExpenseForm({
                 <button
                   key={p}
                   type="button"
-                  onClick={() => setPlace((cur) => (cur === p ? '' : p))}
+                  onClick={() => handlePlaceChange(place === p ? '' : p)}
                   className={`px-2.5 py-1 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
                     place === p
                       ? 'bg-primary-soft text-primary'
@@ -579,7 +621,7 @@ export function ExpenseForm({
             type="text"
             placeholder="e.g. Hanoi, Lijiang (leave blank if not needed)"
             value={place}
-            onChange={(e) => setPlace(e.target.value)}
+            onChange={(e) => handlePlaceChange(e.target.value)}
             className="w-full h-10 px-3.5 rounded-2xl bg-subtle text-xs outline-none focus:ring-2 focus:ring-primary"
           />
         </div>
@@ -587,57 +629,62 @@ export function ExpenseForm({
         {/* Structured Flight Fields */}
         <Accordion open={category === 'flights'}>
           <div className="p-3.5 rounded-2xl bg-subtle/70 border border-border space-y-2.5">
-            <div className="text-xs font-extrabold">Flight Reference (optional)</div>
+            <div className="text-xs font-extrabold">Flight Details</div>
             <div className="grid grid-cols-3 gap-2">
-              <input
-                type="text"
-                placeholder="From (SIN)"
-                value={flightOrigin}
-                onChange={(e) => setFlightOrigin(e.target.value)}
-                className="h-9 px-2.5 rounded-xl bg-surface text-xs font-money uppercase outline-none"
-              />
-              <input
-                type="text"
-                placeholder="To (PVG)"
-                value={flightDest}
-                onChange={(e) => setFlightDest(e.target.value)}
-                className="h-9 px-2.5 rounded-xl bg-surface text-xs font-money uppercase outline-none"
-              />
-              <input
-                type="number"
-                min={1}
-                placeholder="Pax"
-                value={flightPax}
-                onChange={(e) => setFlightPax(Number(e.target.value) || 1)}
-                className="h-9 px-2.5 rounded-xl bg-surface text-xs font-money outline-none"
-              />
-            </div>
-            <div className="grid grid-cols-3 gap-2 text-[11px]">
-              <div>
-                <div className="text-muted-foreground mb-0.5">Depart</div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-muted-foreground block">From</label>
                 <input
-                  type="date"
-                  value={flightDepart}
-                  onChange={(e) => setFlightDepart(e.target.value)}
-                  className="w-full h-9 px-2 rounded-xl bg-surface font-money outline-none"
+                  type="text"
+                  required={category === 'flights'}
+                  placeholder="SIN"
+                  value={flightOrigin}
+                  onChange={(e) => setFlightOrigin(e.target.value)}
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-money font-bold uppercase outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
-              <div>
-                <div className="text-muted-foreground mb-0.5">Return</div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-muted-foreground block">To</label>
+                <input
+                  type="text"
+                  required={category === 'flights'}
+                  placeholder="SGN"
+                  value={flightDest}
+                  onChange={(e) => setFlightDest(e.target.value)}
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-money font-bold uppercase outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-muted-foreground block">Pax</label>
+                <input
+                  type="number"
+                  required={category === 'flights'}
+                  min={1}
+                  value={flightPax}
+                  onChange={(e) => setFlightPax(Number(e.target.value) || 1)}
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-money font-bold outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-muted-foreground block">Depart</label>
+                <input
+                  type="date"
+                  required={category === 'flights'}
+                  value={flightDepart}
+                  onChange={(e) => setFlightDepart(e.target.value)}
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-money outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-muted-foreground block">
+                  Return <span className="font-normal">(opt.)</span>
+                </label>
                 <input
                   type="date"
                   value={flightReturn}
                   onChange={(e) => setFlightReturn(e.target.value)}
-                  className="w-full h-9 px-2 rounded-xl bg-surface font-money outline-none"
-                />
-              </div>
-              <div>
-                <div className="text-muted-foreground mb-0.5">Booked On</div>
-                <input
-                  type="date"
-                  value={flightBookedOn}
-                  onChange={(e) => setFlightBookedOn(e.target.value)}
-                  className="w-full h-9 px-2 rounded-xl bg-surface font-money outline-none"
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-money outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
             </div>
@@ -646,32 +693,45 @@ export function ExpenseForm({
 
         {/* Structured Stay Fields */}
         <Accordion open={category === 'accommodation'}>
-          <div className="p-3.5 rounded-2xl bg-subtle/70 border border-border space-y-2">
-            <div className="text-xs font-extrabold">Stay Reference (optional)</div>
+          <div className="p-3.5 rounded-2xl bg-subtle/70 border border-border space-y-2.5">
+            <div className="text-xs font-extrabold">Stay Details</div>
             <div className="grid grid-cols-3 gap-2">
-              <input
-                type="text"
-                placeholder="City"
-                value={stayCity}
-                onChange={(e) => setStayCity(e.target.value)}
-                className="h-9 px-2.5 rounded-xl bg-surface text-xs outline-none"
-              />
-              <input
-                type="number"
-                min={1}
-                placeholder="Nights"
-                value={stayNights}
-                onChange={(e) => setStayNights(Number(e.target.value) || 1)}
-                className="h-9 px-2.5 rounded-xl bg-surface text-xs font-money outline-none"
-              />
-              <input
-                type="number"
-                min={1}
-                placeholder="Guests"
-                value={stayGuests}
-                onChange={(e) => setStayGuests(Number(e.target.value) || 1)}
-                className="h-9 px-2.5 rounded-xl bg-surface text-xs font-money outline-none"
-              />
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-muted-foreground block">City</label>
+                <input
+                  type="text"
+                  required={category === 'accommodation'}
+                  placeholder="City"
+                  value={stayCity}
+                  onChange={(e) => {
+                    setStayCity(e.target.value);
+                    setStayCityTouched(true);
+                  }}
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-semibold outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-muted-foreground block">Nights</label>
+                <input
+                  type="number"
+                  required={category === 'accommodation'}
+                  min={1}
+                  value={stayNights}
+                  onChange={(e) => setStayNights(Number(e.target.value) || 1)}
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-money font-bold outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-muted-foreground block">Pax</label>
+                <input
+                  type="number"
+                  required={category === 'accommodation'}
+                  min={1}
+                  value={stayGuests}
+                  onChange={(e) => setStayGuests(Number(e.target.value) || 1)}
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-money font-bold outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
             </div>
           </div>
         </Accordion>

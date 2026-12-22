@@ -145,10 +145,14 @@ export function BalanceTab({
             <Button
               variant={ledger.group.isSettled ? 'secondary' : 'soft'}
               size="sm"
-              onClick={() => onOpenSheet({ mode: 'new', tab: 'settlement' })}
+              onClick={() =>
+                settlements.length > 0
+                  ? onOpenSheet({ mode: 'edit-settlement', settlement: settlements[0] })
+                  : onOpenSheet({ mode: 'new', tab: 'settlement' })
+              }
               className="h-8 px-3 rounded-full"
             >
-              {ledger.group.isSettled ? 'Add settlement' : 'Settle up'}
+              {settlements.length > 0 ? 'Edit settlement' : 'Settle up'}
             </Button>
           </div>
 

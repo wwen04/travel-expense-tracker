@@ -57,10 +57,11 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
       : null;
 
   const netLocalEntries = Object.entries(ledger.group.netLocal);
+  const hasExistingSettlement = Boolean(existing) || tripData.settlements.length > 0;
   const isAllSquare =
     netLocalEntries.length === 0 &&
     netValued.abs().lt('0.005') &&
-    tripData.settlements.length === 0;
+    !hasExistingSettlement;
   const isFriendsOwe = netValued.gt(0);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -102,12 +103,30 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
     <>
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         <p className="text-xs text-muted-foreground leading-relaxed">
-          Record the net Splitwise payback in SGD or MYR. Edit the prefilled estimate to match what
-          you actually transferred.
+          {hasExistingSettlement
+            ? 'This trip is already settled. Update the total settlement below if your final payback changed.'
+            : 'Record the total net Splitwise payback in SGD or MYR. Edit the prefilled estimate to match what you actually transferred.'}
         </p>
 
         {/* Net Group Reference */}
-        {isAllSquare ? (
+        {hasExistingSettlement ? (
+          <div className="p-3.5 rounded-2xl bg-owed-soft text-owed text-xs flex items-center gap-2.5">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <div className="space-y-0.5">
+              <div className="font-extrabold">
+                Already settled ·{' '}
+                {ledger.group.settledSGD.gte(0)
+                  ? `Received ${formatSGD(ledger.group.settledSGD)}`
+                  : `Paid ${formatSGD(ledger.group.settledSGD.abs())}`}
+              </div>
+              {netValued.abs().gte('0.005') && (
+                <div className="opacity-85 font-money text-[11px]">
+                  Estimated net was ~{formatSGD(netValued.abs())}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : isAllSquare ? (
           <div className="p-3 rounded-2xl bg-owed-soft text-owed text-xs font-bold flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             All square — your group expenses net to zero.

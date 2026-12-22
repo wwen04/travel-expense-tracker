@@ -11,6 +11,7 @@ import {
   COMPUTED_BUCKETS,
   GROUND_CATEGORY_IDS,
   formatSGD,
+  isBookingCategory,
   type Expense,
   type GroundCategoryId,
   type TripData,
@@ -118,6 +119,42 @@ export function SpendingTab({ tripData, ledger, onOpenSheet }: SpendingTabProps)
     return dailyData.reduce((best, cur) => (cur.sgd > best.sgd ? cur : best), dailyData[0]);
   }, [dailyData, selectedBarDate]);
 
+  // Selected day's on-the-ground category breakdown (shown in Daily Bars view)
+  const dayBreakdown = useMemo(() => {
+    if (!activeBar) return [];
+    const totals = new Map<GroundCategoryId, Big>();
+
+    for (const e of expenses) {
+      if (e.date !== activeBar.date || isBookingCategory(e.category)) continue;
+      const catId = e.category as GroundCategoryId;
+      const sgd = ledger.expenseValuations[e.id]?.shareSGD ?? new Big(0);
+      totals.set(catId, (totals.get(catId) ?? new Big(0)).plus(sgd));
+    }
+
+    const rows: GroundRow[] = [];
+    for (const [catId, sgd] of totals.entries()) {
+      if (!sgd.eq(0)) {
+        const meta = CATEGORY_MAP[catId];
+        rows.push({
+          id: catId,
+          label: meta.label,
+          shortLabel: meta.shortLabel,
+          color: meta.color,
+          sgd,
+          value: Number(sgd.toFixed(2)),
+        });
+      }
+    }
+
+    rows.sort((a, b) => b.sgd.cmp(a.sgd));
+    return rows;
+  }, [activeBar, expenses, ledger.expenseValuations]);
+
+  const dayPositiveSum = useMemo(
+    () => dayBreakdown.filter((r) => r.value > 0).reduce((acc, r) => acc.plus(r.sgd), new Big(0)),
+    [dayBreakdown],
+  );
+
   // Bookings (Flights & Accommodation)
   const bookings = useMemo(() => {
     const flights: {
@@ -142,7 +179,7 @@ export function SpendingTab({ tripData, ledger, onOpenSheet }: SpendingTabProps)
           try {
             leadDays = differenceInCalendarDays(
               parseISO(e.flight.departDate),
-              parseISO(e.flight.bookedOn),
+              parseISO(e.date),
             );
           } catch {
             leadDays = null;
@@ -367,62 +404,123 @@ export function SpendingTab({ tripData, ledger, onOpenSheet }: SpendingTabProps)
               </div>
             )}
 
-            {/* Category Progress Cards */}
-            <div className="space-y-2 pt-1">
-              {groundBreakdown.map((row, idx) => {
-                const pctNum =
-                  positiveSum.gt(0) && row.sgd.gt(0)
-                    ? Number(row.sgd.div(positiveSum).times(100).toFixed(1))
-                    : 0;
-                const isSelected = chartView === 'donut' && activeSlice?.id === row.id;
+            {/* Category Progress Cards (Full-trip in Donut view; Selected Day in Bars view) */}
+            {chartView === 'bars' && activeBar ? (
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between px-1 pb-0.5 text-[11px]">
+                  <span className="font-bold text-muted-foreground">
+                    {activeBar.label} Breakdown
+                  </span>
+                  <span className="font-amount font-extrabold">
+                    {formatSGD(activeBar.bigSgd)}
+                  </span>
+                </div>
+                {dayBreakdown.length === 0 ? (
+                  <div className="py-3 text-center text-xs text-muted-foreground">
+                    No category expenses on {activeBar.label}.
+                  </div>
+                ) : (
+                  dayBreakdown.map((row, idx) => {
+                    const pctNum =
+                      dayPositiveSum.gt(0) && row.sgd.gt(0)
+                        ? Number(row.sgd.div(dayPositiveSum).times(100).toFixed(1))
+                        : 0;
 
-                return (
-                  <button
-                    key={row.id}
-                    type="button"
-                    onClick={() => {
-                      if (row.value > 0) {
-                        setSelectedSliceId(row.id);
-                        setChartView('donut');
-                      }
-                    }}
-                    className={`w-full text-left p-2.5 rounded-2xl transition-all active:scale-[0.99] cursor-pointer ${
-                      isSelected ? 'bg-subtle' : 'hover:bg-subtle/60'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2.5">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <CategoryBadge kind={row.id} size="sm" />
-                        <div className="min-w-0">
-                          <div className="text-xs font-extrabold truncate">{row.label}</div>
-                          <div className="text-[10px] text-muted-foreground">
-                            {row.sgd.gt(0) ? `${Math.round(pctNum)}% of ground spend` : 'Refund / credit'}
+                    return (
+                      <div key={`${activeBar.date}-${row.id}`} className="p-2.5 rounded-2xl bg-subtle/40">
+                        <div className="flex items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <CategoryBadge kind={row.id} size="sm" />
+                            <div className="min-w-0">
+                              <div className="text-xs font-extrabold truncate">{row.label}</div>
+                              <div className="text-[10px] text-muted-foreground">
+                                {row.sgd.gt(0)
+                                  ? `${Math.round(pctNum)}% of ${activeBar.label}`
+                                  : 'Refund / credit'}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="font-amount text-xs font-extrabold shrink-0">
+                            {formatSGD(row.sgd)}
                           </div>
                         </div>
+                        {row.sgd.gt(0) && (
+                          <div className="mt-2 h-1.5 rounded-full bg-subtle overflow-hidden">
+                            <m.div
+                              key={`${activeBar.date}-${row.id}-bar`}
+                              initial={{ scaleX: 0 }}
+                              animate={{ scaleX: Math.max(0.03, pctNum / 100) }}
+                              transition={{
+                                duration: 0.36,
+                                delay: staggerDelay(idx),
+                                ease: EASE_OUT_EXPO,
+                              }}
+                              style={{ transformOrigin: 'left', backgroundColor: row.color }}
+                              className="h-full rounded-full"
+                            />
+                          </div>
+                        )}
                       </div>
-                      <div className="font-amount text-xs font-extrabold shrink-0">
-                        {formatSGD(row.sgd)}
+                    );
+                  })
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2 pt-1">
+                {groundBreakdown.map((row, idx) => {
+                  const pctNum =
+                    positiveSum.gt(0) && row.sgd.gt(0)
+                      ? Number(row.sgd.div(positiveSum).times(100).toFixed(1))
+                      : 0;
+                  const isSelected = activeSlice?.id === row.id;
+
+                  return (
+                    <button
+                      key={row.id}
+                      type="button"
+                      onClick={() => {
+                        if (row.value > 0) {
+                          setSelectedSliceId(row.id);
+                        }
+                      }}
+                      className={`w-full text-left p-2.5 rounded-2xl transition-all active:scale-[0.99] cursor-pointer ${
+                        isSelected ? 'bg-subtle' : 'hover:bg-subtle/60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <CategoryBadge kind={row.id} size="sm" />
+                          <div className="min-w-0">
+                            <div className="text-xs font-extrabold truncate">{row.label}</div>
+                            <div className="text-[10px] text-muted-foreground">
+                              {row.sgd.gt(0) ? `${Math.round(pctNum)}% of ground spend` : 'Refund / credit'}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="font-amount text-xs font-extrabold shrink-0">
+                          {formatSGD(row.sgd)}
+                        </div>
                       </div>
-                    </div>
-                    {row.sgd.gt(0) && (
-                      <div className="mt-2 h-1.5 rounded-full bg-subtle overflow-hidden">
-                        <m.div
-                          initial={{ scaleX: 0 }}
-                          animate={{ scaleX: Math.max(0.03, pctNum / 100) }}
-                          transition={{
-                            duration: 0.42,
-                            delay: staggerDelay(idx),
-                            ease: EASE_OUT_EXPO,
-                          }}
-                          style={{ transformOrigin: 'left', backgroundColor: row.color }}
-                          className="h-full rounded-full"
-                        />
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+                      {row.sgd.gt(0) && (
+                        <div className="mt-2 h-1.5 rounded-full bg-subtle overflow-hidden">
+                          <m.div
+                            initial={{ scaleX: 0 }}
+                            animate={{ scaleX: Math.max(0.03, pctNum / 100) }}
+                            transition={{
+                              duration: 0.42,
+                              delay: staggerDelay(idx),
+                              ease: EASE_OUT_EXPO,
+                            }}
+                            style={{ transformOrigin: 'left', backgroundColor: row.color }}
+                            className="h-full rounded-full"
+                          />
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </>
         )}
       </m.section>

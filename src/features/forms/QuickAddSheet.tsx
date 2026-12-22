@@ -203,7 +203,13 @@ export function QuickAddSheet({
         />
       )}
       {!isShowingWalletForm && target?.mode === 'new' && tab === 'settlement' && (
-        <SettlementForm tripData={tripData} ledger={ledger} onDone={onClose} />
+        <SettlementForm
+          key={tripData.settlements[0]?.id ?? 'new-settlement'}
+          tripData={tripData}
+          ledger={ledger}
+          existing={tripData.settlements[0]}
+          onDone={onClose}
+        />
       )}
     </BottomSheet>
   );

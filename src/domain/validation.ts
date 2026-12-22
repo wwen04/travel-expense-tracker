@@ -42,9 +42,9 @@ export const tripSchema = z.object({
   places: z.array(z.string().trim().min(1)).optional(),
   startDate: isoDateSchema.optional(),
   endDate: isoDateSchema.optional(),
-  statusOverride: tripStatusSchema.optional(),
   unitSize: z.number().int().min(1).default(2),
   isGroupTrip: z.boolean(),
+  defaultGroupSize: z.number().int().min(2).max(50).optional(),
   rates: z.record(z.string(), positiveDecimalStringSchema),
   defaultCurrency: currencyCodeSchema.optional(),
   notes: z.string().optional(),
@@ -109,7 +109,6 @@ export const flightDetailsSchema = z.object({
   departDate: isoDateSchema,
   returnDate: isoDateSchema.optional(),
   pax: z.number().int().min(1),
-  bookedOn: isoDateSchema,
 });
 
 export const stayDetailsSchema = z.object({

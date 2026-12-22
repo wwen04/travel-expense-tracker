@@ -1,9 +1,10 @@
 import { Plus, Trash2, X } from 'lucide-react';
+import { m } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { SlidingSegmented } from '@/components/ui/MotionPrimitives';
+import { Accordion, SPRING_PILL } from '@/components/ui/MotionPrimitives';
 import { useToast } from '@/components/ui/Toast';
 import { deleteTrip, saveTrip, useDefaultMyrRate } from '@/db';
 import {
@@ -12,7 +13,6 @@ import {
   type CurrencyCode,
   type DecimalString,
   type Trip,
-  type TripStatus,
 } from '@/domain';
 
 const EMOJI_CHOICES = [
@@ -31,8 +31,6 @@ const EMOJI_CHOICES = [
   '🍜',
   '🌍',
 ];
-
-type StatusChoice = 'auto' | TripStatus;
 
 interface TripEditorSheetProps {
   open: boolean;
@@ -58,9 +56,9 @@ export function TripEditorSheet({
   const [placeDraft, setPlaceDraft] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [statusChoice, setStatusChoice] = useState<StatusChoice>('auto');
   const [unitSize, setUnitSize] = useState(2);
   const [isGroupTrip, setIsGroupTrip] = useState(false);
+  const [defaultGroupSize, setDefaultGroupSize] = useState(4);
   const [defaultCurrency, setDefaultCurrency] = useState<CurrencyCode>('VND');
   const [rates, setRates] = useState<{ code: string; value: string }[]>([]);
   const [newRateCode, setNewRateCode] = useState('JPY');
@@ -76,9 +74,13 @@ export function TripEditorSheet({
       setPlaceDraft('');
       setStartDate(trip.startDate ?? '');
       setEndDate(trip.endDate ?? '');
-      setStatusChoice(trip.statusOverride ?? 'auto');
       setUnitSize(trip.unitSize);
       setIsGroupTrip(trip.isGroupTrip);
+      setDefaultGroupSize(
+        trip.defaultGroupSize
+          ? Math.max(trip.unitSize + 1, trip.defaultGroupSize)
+          : Math.max(trip.unitSize + 1, 4),
+      );
       setDefaultCurrency(trip.defaultCurrency ?? 'SGD');
       setRates(Object.entries(trip.rates).map(([code, value]) => ({ code, value })));
       setNotes(trip.notes ?? '');
@@ -89,9 +91,9 @@ export function TripEditorSheet({
       setPlaceDraft('');
       setStartDate('');
       setEndDate('');
-      setStatusChoice('auto');
       setUnitSize(2);
       setIsGroupTrip(false);
+      setDefaultGroupSize(4);
       setDefaultCurrency('VND');
       setRates([{ code: 'MYR', value: defaultMyrRate }]);
       setNotes('');
@@ -169,9 +171,11 @@ export function TripEditorSheet({
       places: finalPlaces.length > 0 ? finalPlaces : undefined,
       startDate: startDate || undefined,
       endDate: endDate || undefined,
-      statusOverride: statusChoice === 'auto' ? undefined : statusChoice,
       unitSize: Math.max(1, unitSize),
       isGroupTrip,
+      defaultGroupSize: isGroupTrip
+        ? Math.max(Math.max(1, unitSize) + 1, defaultGroupSize)
+        : undefined,
       rates: rateRecord,
       defaultCurrency: defaultCurrency || undefined,
       notes: notes.trim() || undefined,
@@ -318,7 +322,13 @@ export function TripEditorSheet({
                 <span className="font-money font-bold text-sm">{unitSize}</span>
                 <button
                   type="button"
-                  onClick={() => setUnitSize((n) => Math.min(20, n + 1))}
+                  onClick={() =>
+                    setUnitSize((n) => {
+                      const next = Math.min(20, n + 1);
+                      setDefaultGroupSize((g) => Math.max(g, next + 1));
+                      return next;
+                    })
+                  }
                   className="w-8 h-8 rounded-xl bg-surface text-sm font-bold cursor-pointer"
                 >
                   +
@@ -342,38 +352,68 @@ export function TripEditorSheet({
             </div>
           </div>
 
-          {/* Group trip switch */}
-          <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-subtle cursor-pointer">
-            <div>
-              <div className="text-xs font-extrabold">Group Trip (with Splitwise)</div>
-              <div className="text-[11px] text-muted-foreground">
-                Enables split helper, I owe / I am owed, and SGD settlement.
+          {/* Group trip animated switch + default group size */}
+          <div className="rounded-2xl bg-subtle p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold">Group Trip (with Splitwise)</div>
+                <div className="text-[11px] text-muted-foreground">
+                  Enables split helper, I owe / I am owed, and SGD settlement.
+                </div>
               </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isGroupTrip}
+                aria-label="Group Trip (with Splitwise)"
+                onClick={() => setIsGroupTrip((v) => !v)}
+                className={`relative w-12 h-7 rounded-full p-1 transition-colors shrink-0 cursor-pointer flex items-center ${
+                  isGroupTrip ? 'bg-primary justify-end' : 'bg-surface border border-border justify-start'
+                }`}
+              >
+                <m.span
+                  layout
+                  transition={SPRING_PILL}
+                  className={`w-5 h-5 rounded-full shadow-sm ${
+                    isGroupTrip ? 'bg-primary-foreground' : 'bg-muted-foreground/50'
+                  }`}
+                />
+              </button>
             </div>
-            <input
-              type="checkbox"
-              checked={isGroupTrip}
-              onChange={(e) => setIsGroupTrip(e.target.checked)}
-              className="w-5 h-5 accent-primary cursor-pointer"
-            />
-          </label>
 
-          {/* Status override */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-muted-foreground">Board Status</label>
-            <SlidingSegmented<StatusChoice>
-              layoutId="trip-editor-status"
-              value={statusChoice}
-              onChange={setStatusChoice}
-              pillClassName="bg-primary shadow-xs"
-              activeTextClassName="text-primary-foreground"
-              options={[
-                { value: 'auto', label: 'Auto' },
-                { value: 'planned', label: 'Planned' },
-                { value: 'ongoing', label: 'Ongoing' },
-                { value: 'done', label: 'Done' },
-              ]}
-            />
+            <Accordion open={isGroupTrip}>
+              <div className="pt-2.5 border-t border-border flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold">Default Group Size</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    Prefills N people when fronting for friends
+                  </div>
+                </div>
+                <div className="h-9 px-1.5 rounded-xl bg-surface border border-border flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    aria-label="Decrease default group size"
+                    onClick={() =>
+                      setDefaultGroupSize((g) => Math.max(unitSize + 1, g - 1))
+                    }
+                    className="w-7 h-7 rounded-lg bg-subtle text-xs font-bold cursor-pointer"
+                  >
+                    −
+                  </button>
+                  <span className="font-money font-bold text-xs w-5 text-center">
+                    {Math.max(unitSize + 1, defaultGroupSize)}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Increase default group size"
+                    onClick={() => setDefaultGroupSize((g) => Math.min(50, g + 1))}
+                    className="w-7 h-7 rounded-lg bg-subtle text-xs font-bold cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            </Accordion>
           </div>
 
           {/* Trip Exchange Rates */}
