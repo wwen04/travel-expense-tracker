@@ -4,14 +4,10 @@ import { deriveTripStatus } from '../status';
 describe('deriveTripStatus', () => {
   const today = '2026-12-20';
 
-  it('returns planned when no dates are set or startDate is in the future', () => {
-    expect(deriveTripStatus({}, today)).toBe('planned');
-    expect(deriveTripStatus({ startDate: '2027-04-10', endDate: '2027-04-18' }, today)).toBe(
+  it('handles start + end present across planned, ongoing (inclusive), and done', () => {
+    expect(deriveTripStatus({ startDate: '2026-12-21', endDate: '2026-12-25' }, today)).toBe(
       'planned',
     );
-  });
-
-  it('returns ongoing on startDate, between dates, and on endDate', () => {
     expect(deriveTripStatus({ startDate: '2026-12-20', endDate: '2026-12-25' }, today)).toBe(
       'ongoing',
     );
@@ -21,27 +17,24 @@ describe('deriveTripStatus', () => {
     expect(deriveTripStatus({ startDate: '2026-12-15', endDate: '2026-12-20' }, today)).toBe(
       'ongoing',
     );
-    expect(deriveTripStatus({ startDate: '2026-12-18' }, today)).toBe('ongoing');
-  });
-
-  it('returns done when endDate is before today', () => {
-    expect(deriveTripStatus({ startDate: '2026-08-08', endDate: '2026-08-12' }, today)).toBe(
+    expect(deriveTripStatus({ startDate: '2026-12-15', endDate: '2026-12-19' }, today)).toBe(
       'done',
     );
   });
 
-  it('respects manual statusOverride regardless of dates', () => {
-    expect(
-      deriveTripStatus(
-        { startDate: '2026-08-08', endDate: '2026-08-12', statusOverride: 'ongoing' },
-        today,
-      ),
-    ).toBe('ongoing');
-    expect(
-      deriveTripStatus(
-        { startDate: '2026-12-18', endDate: '2026-12-22', statusOverride: 'done' },
-        today,
-      ),
-    ).toBe('done');
+  it('handles start present with no end date', () => {
+    expect(deriveTripStatus({ startDate: '2026-12-21' }, today)).toBe('planned');
+    expect(deriveTripStatus({ startDate: '2026-12-20' }, today)).toBe('ongoing');
+    expect(deriveTripStatus({ startDate: '2026-12-18' }, today)).toBe('ongoing');
+  });
+
+  it('handles end present with no start date', () => {
+    expect(deriveTripStatus({ endDate: '2026-12-25' }, today)).toBe('planned');
+    expect(deriveTripStatus({ endDate: '2026-12-20' }, today)).toBe('planned');
+    expect(deriveTripStatus({ endDate: '2026-12-19' }, today)).toBe('done');
+  });
+
+  it('returns planned when neither start nor end date is set', () => {
+    expect(deriveTripStatus({}, today)).toBe('planned');
   });
 });

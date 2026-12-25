@@ -1,6 +1,6 @@
 import {
   Archive,
-  ArrowLeft,
+  ChevronLeft,
   CreditCard,
   Landmark,
   Monitor,
@@ -12,11 +12,13 @@ import {
   Upload,
   Wallet,
 } from 'lucide-react';
+import { m } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { EASE_OUT_EXPO, SlidingSegmented, staggerDelay } from '@/components/ui/MotionPrimitives';
 import { useToast } from '@/components/ui/Toast';
 import {
   archiveAccount,
@@ -62,6 +64,10 @@ export function SettingsPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingBackup, setPendingBackup] = useState<BackupFile | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0 });
+  }, []);
 
   useEffect(() => {
     setMyrInput(savedMyrRate);
@@ -170,60 +176,64 @@ export function SettingsPage() {
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <header className="sticky top-0 z-20 bg-background/95 backdrop-blur border-b border-border">
+      <header className="sticky top-0 z-20 bg-background/90 backdrop-blur-md">
         <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-bold text-muted-foreground hover:text-foreground active:scale-95 transition-[transform,color] cursor-pointer py-1.5"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ChevronLeft className="w-4 h-4" />
             Trips
           </button>
-          <h1 className="text-base font-bold">Settings &amp; Backup</h1>
-          <span className="w-14" />
+          <h1 className="text-sm font-extrabold tracking-tight">Settings</h1>
+          <span className="w-12" />
         </div>
       </header>
 
-      <main className="max-w-2xl mx-auto px-4 py-5 space-y-5 pb-12">
+      <main className="max-w-2xl mx-auto px-4 py-4 space-y-4 pb-12">
         {/* Backup & Restore */}
-        <section className="rounded-2xl bg-surface border border-border p-4 space-y-3.5">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold">Local Data &amp; Backup</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                All data stays on this device. Export a JSON backup to Google Drive or Telegram.
-              </p>
-            </div>
+        <m.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, delay: staggerDelay(0), ease: EASE_OUT_EXPO }}
+          className="meridian-card rounded-[24px] p-4 space-y-3.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold tracking-tight">Local backup</h2>
             {persisted !== null && (
               <span
-                className={`text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 ${
+                className={`text-xs font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
                   persisted ? 'bg-owed-soft text-owed' : 'bg-subtle text-muted-foreground'
                 }`}
               >
-                {persisted ? 'Persistent ✓' : 'Standard'}
+                {persisted ? 'Persistent' : 'Standard'}
               </span>
             )}
           </div>
 
-          <div className="rounded-xl bg-subtle px-3 py-2.5 flex items-center justify-between text-xs">
+          <div className="rounded-2xl bg-subtle px-3.5 py-2.5 flex items-center justify-between text-xs">
             <span className="text-muted-foreground">Last backup</span>
-            <span className="font-money font-semibold">{lastBackupLabel}</span>
+            <span className="font-money font-bold">{lastBackupLabel}</span>
           </div>
 
           {importError && (
-            <div className="rounded-xl bg-owe-soft text-owe p-3 text-xs font-medium">
+            <div className="rounded-2xl bg-owe-soft text-owe p-3 text-xs font-semibold">
               {importError}
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-2.5">
-            <Button disabled={exporting} onClick={() => void handleExport()}>
-              <Share2 className="w-4 h-4" />
-              {exporting ? 'Preparing...' : 'Share / Export'}
+            <Button disabled={exporting} onClick={() => void handleExport()} className="whitespace-nowrap">
+              <Share2 className="w-4 h-4 shrink-0" />
+              {exporting ? 'Exporting…' : 'Export JSON'}
             </Button>
-            <Button variant="secondary" onClick={() => fileInputRef.current?.click()}>
-              <Upload className="w-4 h-4" />
+            <Button
+              variant="secondary"
+              onClick={() => fileInputRef.current?.click()}
+              className="whitespace-nowrap"
+            >
+              <Upload className="w-4 h-4 shrink-0" />
               Import JSON
             </Button>
             <input
@@ -234,18 +244,18 @@ export function SettingsPage() {
               onChange={(e) => void handleFileSelected(e)}
             />
           </div>
-        </section>
+        </m.section>
 
         {/* Default MYR -> SGD Rate */}
-        <section className="rounded-2xl bg-surface border border-border p-4 space-y-3">
-          <div>
-            <h2 className="text-sm font-bold">Default MYR → SGD Rate</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Prefilled on every new trip as 1 SGD = X MYR. Editable per trip or per transaction.
-            </p>
-          </div>
+        <m.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, delay: staggerDelay(1), ease: EASE_OUT_EXPO }}
+          className="meridian-card rounded-[24px] p-4 space-y-3"
+        >
+          <h2 className="text-sm font-bold tracking-tight">Default MYR rate</h2>
           <div className="flex items-center gap-2">
-            <div className="flex-1 flex items-center rounded-xl bg-subtle px-3 h-11 gap-2">
+            <div className="flex-1 flex items-center rounded-2xl bg-subtle px-3.5 h-11 gap-2">
               <span className="text-xs text-muted-foreground shrink-0">1 SGD =</span>
               <input
                 type="text"
@@ -255,46 +265,46 @@ export function SettingsPage() {
                 aria-label="Default MYR rate"
                 className="w-full bg-transparent font-money text-sm font-bold outline-none"
               />
-              <span className="text-xs font-semibold text-muted-foreground">MYR</span>
+              <span className="text-xs font-bold text-muted-foreground">MYR</span>
             </div>
             <Button size="md" onClick={() => void handleSaveMyrRate()}>
               Save
             </Button>
           </div>
-        </section>
+        </m.section>
 
         {/* Billing Accounts (Cards / Banks) */}
-        <section className="rounded-2xl bg-surface border border-border p-4 space-y-3">
+        <m.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, delay: staggerDelay(2), ease: EASE_OUT_EXPO }}
+          className="meridian-card rounded-[24px] p-4 space-y-3"
+        >
           <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold">Accounts (Cards &amp; Banks)</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Used for direct SGD/MYR bookings and foreign card taps.
-              </p>
-            </div>
-            <Button variant="soft" size="sm" onClick={openNewAccount}>
+            <h2 className="text-sm font-bold tracking-tight">Accounts</h2>
+            <Button variant="soft" size="sm" onClick={openNewAccount} className="rounded-full">
               <Plus className="w-3.5 h-3.5" />
               Add
             </Button>
           </div>
 
           {activeAccounts.length === 0 ? (
-            <div className="rounded-xl bg-subtle p-4 text-center text-xs text-muted-foreground">
-              No accounts yet. Add your cards (e.g. DBS Altitude SGD, Maybank Visa MYR).
+            <div className="rounded-2xl bg-subtle p-4 text-center text-xs text-muted-foreground">
+              No accounts yet
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="divide-y divide-border">
               {activeAccounts.map((acct) => (
                 <div
                   key={acct.id}
-                  className="flex items-center justify-between gap-2 p-3 rounded-xl bg-subtle"
+                  className="flex items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
                 >
                   <button
                     type="button"
                     onClick={() => openEditAccount(acct)}
                     className="flex items-center gap-2.5 min-w-0 text-left flex-1 cursor-pointer"
                   >
-                    <span className="w-8 h-8 rounded-lg bg-surface border border-border flex items-center justify-center text-primary shrink-0">
+                    <span className="w-9 h-9 rounded-xl bg-subtle flex items-center justify-center text-primary shrink-0">
                       {acct.kind === 'bank' ? (
                         <Landmark className="w-4 h-4" />
                       ) : acct.kind === 'card' ? (
@@ -304,9 +314,9 @@ export function SettingsPage() {
                       )}
                     </span>
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold truncate">{acct.name}</div>
-                      <div className="text-xs text-muted-foreground font-money">
-                        Bills in {acct.billingCurrency}
+                      <div className="text-xs font-bold truncate">{acct.name}</div>
+                      <div className="text-xs text-muted-foreground font-amount">
+                        {acct.billingCurrency}
                       </div>
                     </div>
                   </button>
@@ -315,7 +325,7 @@ export function SettingsPage() {
                       type="button"
                       onClick={() => void archiveAccount(acct.id, true)}
                       title="Archive account"
-                      className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface cursor-pointer"
+                      className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-subtle cursor-pointer"
                     >
                       <Archive className="w-4 h-4" />
                     </button>
@@ -323,7 +333,7 @@ export function SettingsPage() {
                       type="button"
                       onClick={() => setDeleteTarget(acct)}
                       title="Delete account"
-                      className="p-2 rounded-lg text-muted-foreground hover:text-owe hover:bg-surface cursor-pointer"
+                      className="p-2 rounded-xl text-muted-foreground hover:text-owe hover:bg-subtle cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -334,12 +344,12 @@ export function SettingsPage() {
           )}
 
           {archivedAccounts.length > 0 && (
-            <div className="pt-2 border-t border-border space-y-2">
-              <div className="text-xs font-semibold text-muted-foreground">Archived</div>
+            <div className="pt-2.5 border-t border-border space-y-2">
+              <div className="text-xs font-bold text-muted-foreground">Archived</div>
               {archivedAccounts.map((acct) => (
                 <div
                   key={acct.id}
-                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-subtle/60 text-xs opacity-75"
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-subtle/60 text-xs opacity-80"
                 >
                   <span>
                     {acct.name} ({acct.billingCurrency})
@@ -347,7 +357,7 @@ export function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => void archiveAccount(acct.id, false)}
-                    className="font-semibold text-primary cursor-pointer"
+                    className="font-bold text-primary cursor-pointer"
                   >
                     Restore
                   </button>
@@ -355,35 +365,51 @@ export function SettingsPage() {
               ))}
             </div>
           )}
-        </section>
+        </m.section>
 
         {/* Appearance / Theme */}
-        <section className="rounded-2xl bg-surface border border-border p-4 space-y-3">
-          <h2 className="text-sm font-bold">Appearance</h2>
-          <div className="grid grid-cols-3 gap-2">
-            {(
-              [
-                { value: 'system', label: 'System', Icon: Monitor },
-                { value: 'light', label: 'Light', Icon: Sun },
-                { value: 'dark', label: 'Dark', Icon: Moon },
-              ] as { value: ThemePreference; label: string; Icon: typeof Sun }[]
-            ).map(({ value, label, Icon }) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => void setThemePreference(value)}
-                className={`h-11 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                  theme === value
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-subtle text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {label}
-              </button>
-            ))}
-          </div>
-        </section>
+        <m.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, delay: staggerDelay(3), ease: EASE_OUT_EXPO }}
+          className="meridian-card rounded-[24px] p-4 space-y-3"
+        >
+          <h2 className="text-sm font-extrabold tracking-tight">Appearance</h2>
+          <SlidingSegmented<ThemePreference>
+            layoutId="settings-theme-tabs"
+            value={theme}
+            onChange={(val) => void setThemePreference(val)}
+            options={[
+              {
+                value: 'system',
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Monitor className="w-3.5 h-3.5" />
+                    System
+                  </span>
+                ),
+              },
+              {
+                value: 'light',
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Sun className="w-3.5 h-3.5" />
+                    Light
+                  </span>
+                ),
+              },
+              {
+                value: 'dark',
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Moon className="w-3.5 h-3.5" />
+                    Dark
+                  </span>
+                ),
+              },
+            ]}
+          />
+        </m.section>
       </main>
 
       {/* Add / Edit Account Sheet */}
@@ -394,28 +420,30 @@ export function SettingsPage() {
       >
         <form onSubmit={(e) => void handleSaveAccount(e)} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-muted-foreground">Account Name</label>
+            <label className="text-xs font-bold text-muted-foreground">Account name</label>
             <input
               type="text"
               required
-              placeholder="e.g. DBS Altitude, Maybank Visa"
+              placeholder="Card or bank name"
               value={acctName}
               onChange={(e) => setAcctName(e.target.value)}
-              className="w-full h-11 px-3 rounded-xl bg-subtle text-sm outline-none focus:ring-2 focus:ring-primary"
+              className="w-full h-11 px-3.5 rounded-2xl bg-subtle text-sm font-semibold outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground">Type</label>
-              <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-subtle text-xs font-semibold">
+              <label className="text-xs font-bold text-muted-foreground">Type</label>
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-subtle text-xs font-bold">
                 {(['card', 'bank', 'other'] as const).map((k) => (
                   <button
                     key={k}
                     type="button"
                     onClick={() => setAcctKind(k)}
-                    className={`py-2 rounded-lg capitalize cursor-pointer ${
-                      acctKind === k ? 'bg-surface text-foreground shadow-xs' : 'text-muted-foreground'
+                    className={`py-2 rounded-xl capitalize cursor-pointer transition-colors ${
+                      acctKind === k
+                        ? 'bg-surface text-foreground shadow-xs'
+                        : 'text-muted-foreground'
                     }`}
                   >
                     {k}
@@ -424,14 +452,14 @@ export function SettingsPage() {
               </div>
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground">Billing Currency</label>
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-subtle text-xs font-semibold">
+              <label className="text-xs font-bold text-muted-foreground">Billing Currency</label>
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-subtle text-xs font-bold">
                 {(['SGD', 'MYR'] as const).map((cur) => (
                   <button
                     key={cur}
                     type="button"
                     onClick={() => setAcctCurrency(cur)}
-                    className={`py-2 rounded-lg font-money cursor-pointer ${
+                    className={`py-2 rounded-xl font-money cursor-pointer transition-colors ${
                       acctCurrency === cur
                         ? 'bg-primary text-primary-foreground shadow-xs'
                         : 'text-muted-foreground'

@@ -57,8 +57,11 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
       : null;
 
   const netLocalEntries = Object.entries(ledger.group.netLocal);
+  const hasExistingSettlement = Boolean(existing) || tripData.settlements.length > 0;
   const isAllSquare =
-    netLocalEntries.length === 0 && netValued.abs().lt('0.005') && tripData.settlements.length === 0;
+    netLocalEntries.length === 0 &&
+    netValued.abs().lt('0.005') &&
+    !hasExistingSettlement;
   const isFriendsOwe = netValued.gt(0);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -99,35 +102,47 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
   return (
     <>
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        <p className="text-xs text-muted-foreground">
-          Record the net Splitwise payback in SGD or MYR. Edit the prefilled estimate to match what
-          you actually transferred.
-        </p>
-
-        {/* Single Net Group Balance Reference */}
-        {isAllSquare ? (
-          <div className="p-3 rounded-xl bg-owed-soft text-owed text-xs font-bold flex items-center gap-2">
+        {/* Net Group Reference */}
+        {hasExistingSettlement ? (
+          <div className="p-3.5 rounded-2xl bg-owed-soft text-owed text-xs flex items-center gap-2.5">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <div className="space-y-0.5">
+              <div className="font-extrabold">
+                Already settled ·{' '}
+                {ledger.group.settledSGD.gte(0)
+                  ? `Received ${formatSGD(ledger.group.settledSGD)}`
+                  : `Paid ${formatSGD(ledger.group.settledSGD.abs())}`}
+              </div>
+              {netValued.abs().gte('0.005') && (
+                <div className="opacity-85 font-money text-[11px]">
+                  Estimated net was ~{formatSGD(netValued.abs())}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : isAllSquare ? (
+          <div className="p-3 rounded-2xl bg-owed-soft text-owed text-xs font-bold flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             All square — your group expenses net to zero.
           </div>
         ) : (
           (netLocalEntries.length > 0 || netValued.abs().gte('0.005')) && (
             <div
-              className={`p-3 rounded-xl text-xs space-y-0.5 ${
+              className={`p-3 rounded-2xl text-xs space-y-0.5 ${
                 isFriendsOwe ? 'bg-owed-soft text-owed' : 'bg-owe-soft text-owe'
               }`}
             >
               <div className="opacity-85">
                 {isFriendsOwe ? 'Net: Friends owe you' : 'Net: You owe friends'}
               </div>
-              <div className="font-money font-bold text-sm">
+              <div className="font-amount font-extrabold text-sm">
                 {netLocalEntries.length > 0
                   ? netLocalEntries
                       .map(([c, m]) => formatMoney(Math.abs(m), c, { compact: true }))
                       .join(' · ')
                   : formatSGD(netValued.abs())}
                 {netLocalEntries.length > 0 && (
-                  <span className="font-normal opacity-85 ml-1.5">
+                  <span className="font-semibold opacity-80 ml-1.5">
                     (~{formatSGD(netValued.abs())})
                   </span>
                 )}
@@ -136,55 +151,60 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
           )
         )}
 
-        <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
+        {/* Direction Switch */}
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-subtle text-xs font-bold">
           <button
             type="button"
             onClick={() => setDirection('received')}
-            className={`py-2.5 rounded-xl border cursor-pointer ${
+            className={`py-2 rounded-xl transition-[color,background-color] cursor-pointer ${
               direction === 'received'
-                ? 'bg-owed-soft text-owed border-owed'
-                : 'bg-subtle text-muted-foreground border-transparent'
+                ? 'bg-owed-soft text-owed shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            ↓ Received (PayNow)
+            ↓ Received
           </button>
           <button
             type="button"
             onClick={() => setDirection('paid')}
-            className={`py-2.5 rounded-xl border cursor-pointer ${
+            className={`py-2 rounded-xl transition-[color,background-color] cursor-pointer ${
               direction === 'paid'
-                ? 'bg-owe-soft text-owe border-owe'
-                : 'bg-subtle text-muted-foreground border-transparent'
+                ? 'bg-owe-soft text-owe shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            ↑ Paid to Friends
+            ↑ Paid
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
-          <div className="col-span-2 space-y-1">
-            <label className="text-xs font-semibold text-muted-foreground">Amount</label>
+        {/* Hero Centered Amount + Currency */}
+        <div className="rounded-[24px] bg-subtle/70 border border-border px-4 py-4 text-center space-y-2">
+          <label
+            htmlFor="settlement-hero-amount"
+            className="block text-xs font-semibold text-muted-foreground"
+          >
+            Settlement amount
+          </label>
+          <div className="flex items-center justify-center gap-2">
             <input
+              id="settlement-hero-amount"
               type="text"
               inputMode="decimal"
               required
-              placeholder="e.g. 21.00"
+              placeholder="0.00"
               value={amountText}
               onChange={(e) => setAmountText(e.target.value)}
-              className="w-full h-11 px-3 rounded-xl bg-subtle font-money text-base font-bold outline-none focus:ring-2 focus:ring-primary"
+              className="w-40 text-center bg-transparent font-amount text-3xl font-extrabold tracking-tight outline-none placeholder:text-muted-foreground/40"
             />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-muted-foreground">Currency</label>
-            <div className="grid grid-cols-2 gap-1 p-1 h-11 rounded-xl bg-subtle text-xs font-money font-bold">
+            <div className="inline-flex gap-1 p-1 rounded-xl bg-surface border border-border text-[11px] font-money font-bold">
               {(['SGD', 'MYR'] as const).map((c) => (
                 <button
                   key={c}
                   type="button"
                   onClick={() => setCurrency(c)}
-                  className={`rounded-lg cursor-pointer ${
+                  className={`px-2 py-1 rounded-lg cursor-pointer transition-colors ${
                     currency === c
-                      ? 'bg-primary text-primary-foreground'
+                      ? 'bg-trip-gradient'
                       : 'text-muted-foreground'
                   }`}
                 >
@@ -197,18 +217,18 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
 
         <div className="grid grid-cols-2 gap-2">
           <div className="space-y-1">
-            <label className="text-xs font-semibold text-muted-foreground">Date</label>
+            <label className="text-xs font-bold text-muted-foreground">Date</label>
             <input
               type="date"
               required
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full h-10 px-2.5 rounded-xl bg-subtle text-xs font-money outline-none"
+              className="w-full h-10 px-3 rounded-2xl bg-subtle text-xs font-money outline-none"
             />
           </div>
           <div className="space-y-1">
-            <label className="text-xs font-semibold text-muted-foreground">
-              {currency === 'MYR' ? 'MYR Rate (opt.)' : 'Note (opt.)'}
+            <label className="text-xs font-bold text-muted-foreground">
+              {currency === 'MYR' ? 'MYR rate' : 'Note'}
             </label>
             {currency === 'MYR' ? (
               <input
@@ -217,15 +237,15 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
                 placeholder={trip.rates.MYR ?? '3.30'}
                 value={rateOverride}
                 onChange={(e) => setRateOverride(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl bg-subtle text-xs font-money outline-none"
+                className="w-full h-10 px-3 rounded-2xl bg-subtle text-xs font-money outline-none"
               />
             ) : (
               <input
                 type="text"
-                placeholder="e.g. Splitwise PayNow"
+                placeholder="Note"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl bg-subtle text-xs outline-none"
+                className="w-full h-10 px-3 rounded-2xl bg-subtle text-xs outline-none"
               />
             )}
           </div>
@@ -234,15 +254,15 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
         {currency === 'MYR' && (
           <input
             type="text"
-            placeholder="Note (optional)"
+            placeholder="Note"
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            className="w-full h-10 px-3 rounded-xl bg-subtle text-xs outline-none"
+            className="w-full h-10 px-3.5 rounded-2xl bg-subtle text-xs outline-none"
           />
         )}
 
         {previewSGD && !previewSGD.missingRate && (
-          <div className="rounded-2xl bg-subtle p-3 text-xs font-money flex justify-between">
+          <div className="rounded-2xl bg-subtle p-3.5 text-xs font-money flex justify-between">
             <span className="font-sans text-muted-foreground">Trip Total Impact</span>
             <span className={`font-bold ${direction === 'received' ? 'text-owed' : 'text-owe'}`}>
               {direction === 'received' ? '−' : '+'}
@@ -256,6 +276,7 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
             <Button
               variant="danger"
               size="lg"
+              aria-label="Delete settlement"
               onClick={() => setConfirmDelete(true)}
               className="px-4"
             >

@@ -1,8 +1,8 @@
-import { AlertTriangle, MapPin } from 'lucide-react';
+import { AlertTriangle, ReceiptText } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { CategoryBadge } from '@/components/ui/CategoryBadge';
 import {
-  CATEGORY_MAP,
   formatMoney,
   formatSGD,
   toSGD,
@@ -17,6 +17,7 @@ import {
 } from '@/domain';
 import type { QuickAddTarget } from '@/features/forms/QuickAddSheet';
 import { formatMediumDate } from '@/lib/dates';
+import type { TripPalette } from '@/lib/palettes';
 
 type FeedFilter = 'all' | 'expense' | 'transfer' | 'check' | 'settlement' | 'estimated';
 
@@ -30,11 +31,19 @@ interface EntriesTabProps {
   tripData: TripData;
   accounts: Account[];
   ledger: TripLedger;
+  palette: TripPalette;
   onEdit: (target: QuickAddTarget) => void;
   onAddNew: () => void;
 }
 
-export function EntriesTab({ tripData, accounts, ledger, onEdit, onAddNew }: EntriesTabProps) {
+export function EntriesTab({
+  tripData,
+  accounts,
+  ledger,
+  palette,
+  onEdit,
+  onAddNew,
+}: EntriesTabProps) {
   const { trip, wallets, transfers, expenses, balanceChecks, settlements } = tripData;
   const [filter, setFilter] = useState<FeedFilter>('all');
 
@@ -102,15 +111,13 @@ export function EntriesTab({ tripData, accounts, ledger, onEdit, onAddNew }: Ent
 
   if (totalCount === 0) {
     return (
-      <div className="rounded-3xl bg-surface border border-border p-8 text-center space-y-3">
-        <div className="text-2xl">🧾</div>
-        <div className="text-sm font-bold">No entries yet</div>
-        <p className="text-xs text-muted-foreground max-w-xs mx-auto">
-          Tap the <strong>+</strong> button to exchange cash, log a flight or hotel, or add an
-          expense.
-        </p>
-        <Button size="sm" onClick={onAddNew}>
-          Add First Entry
+      <div className="meridian-card rounded-[26px] p-8 text-center space-y-4 mt-2 max-w-md mx-auto">
+        <div className="w-14 h-14 rounded-[20px] bg-primary-soft text-primary flex items-center justify-center mx-auto">
+          <ReceiptText className="w-7 h-7" />
+        </div>
+        <div className="text-base font-extrabold tracking-tight">No entries yet</div>
+        <Button size="md" onClick={onAddNew}>
+          Add entry
         </Button>
       </div>
     );
@@ -122,119 +129,115 @@ export function EntriesTab({ tripData, accounts, ledger, onEdit, onAddNew }: Ent
     { id: 'transfer', label: `Exchanges (${transfers.length})` },
     { id: 'check', label: `Checks (${balanceChecks.length})` },
     ...(trip.isGroupTrip || settlements.length > 0
-      ? [{ id: 'settlement' as const, label: `Settlements (${settlements.length})` }]
+      ? [{ id: 'settlement' as const, label: `Settled (${settlements.length})` }]
       : []),
     ...(ledger.estimated.count > 0
-      ? [{ id: 'estimated' as const, label: `⚠ Estimated (${ledger.estimated.count})` }]
+      ? [{ id: 'estimated' as const, label: `Estimated (${ledger.estimated.count})` }]
       : []),
   ];
 
   return (
-    <div className="space-y-4">
-      {/* Filter pills */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
-        {filterPills.map((pill) => (
-          <button
-            key={pill.id}
-            type="button"
-            onClick={() => setFilter(pill.id)}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-              filter === pill.id
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-surface border border-border text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            {pill.label}
-          </button>
-        ))}
+    <div className="space-y-4 max-w-2xl mx-auto">
+      {/* Filter Pills with right-edge scroll fade */}
+      <div className="flex gap-1.5 overflow-x-auto no-scrollbar mask-fade-x pr-8 pb-0.5">
+        {filterPills.map((pill) => {
+          const isActive = filter === pill.id;
+          return (
+            <button
+              key={pill.id}
+              type="button"
+              onClick={() => setFilter(pill.id)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-[transform,color,background-color] active:scale-95 cursor-pointer ${
+                isActive
+                  ? 'text-white shadow-sm'
+                  : 'meridian-card text-muted-foreground hover:text-foreground'
+              }`}
+              style={isActive ? { backgroundColor: palette.accent } : undefined}
+            >
+              {pill.label}
+            </button>
+          );
+        })}
       </div>
 
       {groupedByDate.length === 0 ? (
-        <div className="rounded-2xl bg-surface border border-border p-6 text-center text-xs text-muted-foreground">
-          No entries match this filter.
+        <div className="meridian-card rounded-[22px] p-6 text-center text-xs text-muted-foreground">
+          No entries match this filter
         </div>
       ) : (
         groupedByDate.map((group) => (
-          <section key={group.date} className="space-y-2">
+          <section key={group.date} className="space-y-1.5">
             <h3 className="text-xs font-bold text-muted-foreground px-1">
               {formatMediumDate(group.date)}
             </h3>
-            <div className="space-y-2">
+
+            {/* Unified single-surface day group with crisp 1px dividers */}
+            <div className="meridian-card rounded-[22px] divide-y divide-border overflow-hidden">
               {group.items.map((entry) => {
                 if (entry.kind === 'expense') {
                   const e = entry.item;
-                  const cat = CATEGORY_MAP[e.category];
                   const val = ledger.expenseValuations[e.id];
                   const owedMinor =
                     e.paidBy === 'me' && e.payment ? e.payment.total - e.share : 0;
 
-                  let sourceLine = 'Friend paid · No wallet impact';
+                  let sourceLabel = 'Friend paid';
                   if (e.paidBy === 'me' && e.payment) {
                     if (e.payment.method === 'wallet') {
                       const w = walletsById.get(e.payment.walletId);
-                      sourceLine =
+                      sourceLabel =
                         e.payment.total !== e.share
-                          ? `Paid ${formatMoney(e.payment.total, e.currency, { compact: true })} from ${w?.name ?? 'Wallet'}`
-                          : w?.name ?? 'Wallet';
+                          ? `Paid ${formatMoney(e.payment.total, e.currency, { compact: true })} · ${w?.name ?? 'Wallet'}`
+                          : (w?.name ?? 'Wallet');
                     } else {
                       const acct = accountsById.get(e.payment.accountId);
-                      sourceLine =
+                      sourceLabel =
                         e.payment.total !== e.share
-                          ? `Paid ${formatMoney(e.payment.total, e.currency, { compact: true })} on ${acct?.name ?? 'Account'}`
-                          : acct?.name ?? 'Account';
+                          ? `Paid ${formatMoney(e.payment.total, e.currency, { compact: true })} · ${acct?.name ?? 'Account'}`
+                          : (acct?.name ?? 'Account');
                     }
                   }
+                  const metaLine = e.place ? `${sourceLabel} · ${e.place}` : sourceLabel;
 
                   return (
                     <button
                       key={`exp-${e.id}`}
                       type="button"
                       onClick={() => onEdit({ mode: 'edit-expense', expense: e })}
-                      className="w-full text-left rounded-2xl bg-surface border border-border p-3.5 space-y-1.5 hover:border-primary/40 active:scale-[0.99] transition-all cursor-pointer"
+                      className="w-full text-left px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-subtle/40 active:scale-[0.99] transition-[transform,background-color] cursor-pointer"
                     >
-                      <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <CategoryBadge kind={e.category} size="sm" />
                         <div className="min-w-0">
-                          <div className="text-sm font-bold truncate">
-                            {cat.emoji} {e.description}
+                          <div className="text-xs font-bold truncate flex items-center gap-1.5">
+                            <span className="truncate">{e.description}</span>
+                            {val?.isEstimated && (
+                              <AlertTriangle className="w-3 h-3 text-warn shrink-0" />
+                            )}
                           </div>
-                          <div className="text-xs text-muted-foreground truncate">{sourceLine}</div>
-                        </div>
-                        <div className="text-right font-money shrink-0">
-                          <div className="text-sm font-bold">
-                            {formatMoney(e.share, e.currency)}
-                          </div>
-                          {val && (
-                            <div className="text-xs text-muted-foreground">
-                              {val.isEstimated ? '~' : ''}
-                              {formatSGD(val.shareSGD)}
-                            </div>
-                          )}
+                          <div className="text-xs text-muted-foreground truncate">{metaLine}</div>
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {e.paidBy === 'friend' && (
-                          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-owe-soft text-owe font-money">
-                            I owe {formatMoney(e.share, e.currency, { compact: true })}
-                          </span>
-                        )}
-                        {owedMinor > 0 && (
-                          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-owed-soft text-owed font-money">
-                            Owed +{formatMoney(owedMinor, e.currency, { compact: true })}
-                          </span>
-                        )}
-                        {val?.isEstimated && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-warn-soft text-warn">
-                            <AlertTriangle className="w-3 h-3" />
-                            Estimated
-                          </span>
-                        )}
-                        {e.place && (
-                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-subtle text-muted-foreground">
-                            <MapPin className="w-2.5 h-2.5" />
-                            {e.place}
-                          </span>
-                        )}
+                      <div className="text-right font-amount shrink-0">
+                        <div className="text-xs font-bold">
+                          {formatMoney(e.share, e.currency)}
+                        </div>
+                        <div className="text-xs">
+                          {e.paidBy === 'friend' ? (
+                            <span className="text-owe font-semibold">
+                              I owe {formatMoney(e.share, e.currency, { compact: true })}
+                            </span>
+                          ) : owedMinor > 0 ? (
+                            <span className="text-owed font-semibold">
+                              Owed +{formatMoney(owedMinor, e.currency, { compact: true })}
+                            </span>
+                          ) : val ? (
+                            <span className="text-muted-foreground">
+                              {val.isEstimated ? '~' : ''}
+                              {formatSGD(val.shareSGD)}
+                            </span>
+                          ) : null}
+                        </div>
                       </div>
                     </button>
                   );
@@ -251,20 +254,23 @@ export function EntriesTab({ tripData, accounts, ledger, onEdit, onAddNew }: Ent
                       key={`tr-${t.id}`}
                       type="button"
                       onClick={() => onEdit({ mode: 'edit-transfer', transfer: t })}
-                      className="w-full text-left rounded-2xl bg-surface border border-border p-3.5 flex items-center justify-between gap-3 hover:border-primary/40 cursor-pointer"
+                      className="w-full text-left px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-subtle/40 active:scale-[0.99] transition-[transform,background-color] cursor-pointer"
                     >
-                      <div className="min-w-0">
-                        <div className="text-sm font-bold truncate">
-                          {isFund ? '💱 Wallet Exchange' : '↩️ Convert Back'}
-                        </div>
-                        <div className="text-xs text-muted-foreground truncate">
-                          {isFund
-                            ? `${formatMoney(t.homeAmount, t.homeCurrency)} → ${w?.name ?? 'Wallet'}`
-                            : `${w?.name ?? 'Wallet'} → ${formatMoney(t.homeAmount, t.homeCurrency)}`}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <CategoryBadge kind={isFund ? 'exchange' : 'convertBack'} size="sm" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">
+                            {isFund ? 'Wallet exchange' : 'Convert back'}
+                          </div>
+                          <div className="text-xs text-muted-foreground truncate">
+                            {isFund
+                              ? `${formatMoney(t.homeAmount, t.homeCurrency)} → ${w?.name ?? 'Wallet'}`
+                              : `${w?.name ?? 'Wallet'} → ${formatMoney(t.homeAmount, t.homeCurrency)}`}
+                          </div>
                         </div>
                       </div>
-                      <div className="text-right font-money shrink-0">
-                        <div className={`text-sm font-bold ${isFund ? '' : 'text-owed'}`}>
+                      <div className="text-right font-amount shrink-0">
+                        <div className={`text-xs font-bold ${isFund ? '' : 'text-owed'}`}>
                           {isFund ? '+' : '−'}
                           {formatMoney(t.localAmount, w?.currency ?? 'VND', { compact: true })}
                         </div>
@@ -287,15 +293,18 @@ export function EntriesTab({ tripData, accounts, ledger, onEdit, onAddNew }: Ent
                       key={`bc-${c.id}`}
                       type="button"
                       onClick={() => onEdit({ mode: 'edit-check', check: c })}
-                      className="w-full text-left rounded-2xl bg-surface border border-border p-3.5 flex items-center justify-between gap-3 hover:border-primary/40 cursor-pointer"
+                      className="w-full text-left px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-subtle/40 active:scale-[0.99] transition-[transform,background-color] cursor-pointer"
                     >
-                      <div className="min-w-0">
-                        <div className="text-sm font-bold truncate">💵 Balance Check</div>
-                        <div className="text-xs text-muted-foreground truncate">
-                          {w?.name ?? 'Wallet'} · Counted in hand
+                      <div className="flex items-center gap-3 min-w-0">
+                        <CategoryBadge kind="check" size="sm" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">Balance check</div>
+                          <div className="text-xs text-muted-foreground truncate">
+                            {w?.name ?? 'Wallet'} · Counted
+                          </div>
                         </div>
                       </div>
-                      <div className="font-money text-sm font-bold shrink-0">
+                      <div className="font-amount text-xs font-bold shrink-0">
                         {formatMoney(c.counted, w?.currency ?? 'VND')}
                       </div>
                     </button>
@@ -310,18 +319,21 @@ export function EntriesTab({ tripData, accounts, ledger, onEdit, onAddNew }: Ent
                     key={`st-${s.id}`}
                     type="button"
                     onClick={() => onEdit({ mode: 'edit-settlement', settlement: s })}
-                    className="w-full text-left rounded-2xl bg-surface border border-border p-3.5 flex items-center justify-between gap-3 hover:border-primary/40 cursor-pointer"
+                    className="w-full text-left px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-subtle/40 active:scale-[0.99] transition-[transform,background-color] cursor-pointer"
                   >
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold truncate">
-                        🤝 Settlement {isRec ? 'Received' : 'Paid'}
-                      </div>
-                      <div className="text-xs text-muted-foreground truncate">
-                        {s.note || (isRec ? 'Reduces trip total' : 'Adds to trip total')}
+                    <div className="flex items-center gap-3 min-w-0">
+                      <CategoryBadge kind="settlement" size="sm" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold truncate">
+                          Settlement {isRec ? 'received' : 'paid'}
+                        </div>
+                        {s.note && (
+                          <div className="text-xs text-muted-foreground truncate">{s.note}</div>
+                        )}
                       </div>
                     </div>
-                    <div className="text-right font-money shrink-0">
-                      <div className={`text-sm font-bold ${isRec ? 'text-owed' : 'text-owe'}`}>
+                    <div className="text-right font-amount shrink-0">
+                      <div className={`text-xs font-bold ${isRec ? 'text-owed' : 'text-owe'}`}>
                         {isRec ? '−' : '+'}
                         {formatMoney(s.amount, s.currency)}
                       </div>

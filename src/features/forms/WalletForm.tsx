@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react';
+import { Banknote, Smartphone, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -66,9 +66,7 @@ export function WalletForm({ tripData, existing, onDone }: WalletFormProps) {
       return;
     }
 
-    const openingMinor = openingText.trim()
-      ? parseAmountInput(openingText, currency)
-      : 0;
+    const openingMinor = openingText.trim() ? parseAmountInput(openingText, currency) : 0;
     if (openingMinor === null || openingMinor < 0) {
       showToast('Opening balance must be 0 or greater', 'error');
       return;
@@ -99,59 +97,56 @@ export function WalletForm({ tripData, existing, onDone }: WalletFormProps) {
   return (
     <>
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        <p className="text-xs text-muted-foreground">
-          Create a cash pocket or multi-currency app balance (e.g. Revolut, YouTrip, Wise) for this
-          trip, then top it up whenever you exchange money.
-        </p>
-
         {/* Kind Toggle */}
-        <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-subtle text-xs font-bold">
           <button
             type="button"
             onClick={() => handleKindChange('cash')}
-            className={`py-2.5 rounded-xl border transition-colors cursor-pointer ${
+            className={`py-2.5 rounded-xl inline-flex items-center justify-center gap-1.5 transition-[color,background-color] cursor-pointer ${
               kind === 'cash'
-                ? 'bg-primary-soft text-primary border-primary'
-                : 'bg-subtle text-muted-foreground border-transparent'
+                ? 'bg-trip-gradient shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            💵 Cash Pocket
+            <Banknote className="w-4 h-4" />
+            Cash
           </button>
           <button
             type="button"
             onClick={() => handleKindChange('app')}
-            className={`py-2.5 rounded-xl border transition-colors cursor-pointer ${
+            className={`py-2.5 rounded-xl inline-flex items-center justify-center gap-1.5 transition-[color,background-color] cursor-pointer ${
               kind === 'app'
-                ? 'bg-primary-soft text-primary border-primary'
-                : 'bg-subtle text-muted-foreground border-transparent'
+                ? 'bg-trip-gradient shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            📱 Multi-Currency App
+            <Smartphone className="w-4 h-4" />
+            App
           </button>
         </div>
 
         {/* Name & Currency */}
         <div className="grid grid-cols-3 gap-2">
           <div className="col-span-2 space-y-1">
-            <label className="text-xs font-semibold text-muted-foreground">Wallet Name</label>
+            <label className="text-xs font-bold text-muted-foreground">Name</label>
             <input
               type="text"
               required
-              placeholder={kind === 'cash' ? 'e.g. VND Cash' : 'e.g. Revolut VND'}
+              placeholder={kind === 'cash' ? 'VND Cash' : 'Revolut VND'}
               value={name}
               onChange={(e) => {
                 setName(e.target.value);
                 setNameTouched(true);
               }}
-              className="w-full h-11 px-3 rounded-xl bg-subtle text-sm font-semibold outline-none focus:ring-2 focus:ring-primary"
+              className="w-full h-11 px-3.5 rounded-2xl bg-subtle text-sm font-bold outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
           <div className="space-y-1">
-            <label className="text-xs font-semibold text-muted-foreground">Currency</label>
+            <label className="text-xs font-bold text-muted-foreground">Currency</label>
             <select
               value={currency}
               onChange={(e) => handleCurrencyChange(e.target.value)}
-              className="w-full h-11 px-2.5 rounded-xl bg-subtle font-money text-sm font-bold outline-none focus:ring-2 focus:ring-primary"
+              className="w-full h-11 px-2.5 rounded-2xl bg-subtle font-money text-sm font-bold outline-none focus:ring-2 focus:ring-primary"
             >
               {COMMON_CURRENCIES.map((c) => (
                 <option key={c.code} value={c.code}>
@@ -164,21 +159,17 @@ export function WalletForm({ tripData, existing, onDone }: WalletFormProps) {
 
         {/* Opening Balance */}
         <div className="space-y-1">
-          <label className="text-xs font-semibold text-muted-foreground">
-            Opening Balance in {currency} <span className="font-normal">(optional)</span>
+          <label className="text-xs font-bold text-muted-foreground">
+            Opening balance ({currency})
           </label>
           <input
             type="text"
             inputMode="decimal"
-            placeholder="0 (carried over from a past trip)"
+            placeholder="0"
             value={openingText}
             onChange={(e) => setOpeningText(e.target.value)}
-            className="w-full h-11 px-3 rounded-xl bg-subtle font-money text-sm font-bold outline-none focus:ring-2 focus:ring-primary"
+            className="w-full h-11 px-3.5 rounded-2xl bg-subtle font-money text-sm font-bold outline-none focus:ring-2 focus:ring-primary"
           />
-          <p className="text-[11px] text-muted-foreground">
-            Leftover cash or app balance from an earlier trip starts at SGD 0 cost so it isn&apos;t
-            double-counted.
-          </p>
         </div>
 
         <div className="flex items-center gap-2 pt-1">
@@ -186,6 +177,7 @@ export function WalletForm({ tripData, existing, onDone }: WalletFormProps) {
             <Button
               variant="danger"
               size="lg"
+              aria-label="Delete wallet"
               onClick={() => setConfirmDelete(true)}
               className="px-4"
             >

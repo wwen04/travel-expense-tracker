@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { Banknote, Plus, Smartphone, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -135,18 +135,14 @@ export function TransferForm({
   if (!existing && wallets.length === 0) {
     return (
       <div className="space-y-4 text-center py-4">
-        <div className="text-2xl">💵</div>
-        <div className="space-y-1">
-          <div className="text-sm font-bold">No wallets in this trip yet</div>
-          <p className="text-xs text-muted-foreground max-w-xs mx-auto">
-            Create a cash pocket or multi-currency app wallet first, then record your exchange into
-            it.
-          </p>
+        <div className="w-12 h-12 rounded-2xl bg-primary-soft text-primary flex items-center justify-center mx-auto">
+          <Banknote className="w-6 h-6" />
         </div>
+        <div className="text-sm font-bold">No wallets yet</div>
         {onCreateWallet && (
           <Button onClick={onCreateWallet}>
             <Plus className="w-4 h-4" />
-            New Wallet
+            New wallet
           </Button>
         )}
       </div>
@@ -157,40 +153,40 @@ export function TransferForm({
     <>
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         {/* Fund vs Convert Back */}
-        <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-subtle text-xs font-bold">
           <button
             type="button"
             onClick={() => setType('fund')}
-            className={`py-2.5 rounded-xl border transition-colors cursor-pointer ${
+            className={`py-2 rounded-xl transition-[color,background-color] cursor-pointer ${
               type === 'fund'
-                ? 'bg-primary-soft text-primary border-primary'
-                : 'bg-subtle text-muted-foreground border-transparent'
+                ? 'bg-trip-gradient shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            Top Up / Exchange (Out)
+            Top up
           </button>
           <button
             type="button"
             onClick={() => setType('convertBack')}
-            className={`py-2.5 rounded-xl border transition-colors cursor-pointer ${
+            className={`py-2 rounded-xl transition-[color,background-color] cursor-pointer ${
               type === 'convertBack'
-                ? 'bg-owed-soft text-owed border-owed'
-                : 'bg-subtle text-muted-foreground border-transparent'
+                ? 'bg-owed-soft text-owed shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            Convert Back (In)
+            Convert back
           </button>
         </div>
 
         {/* Wallet Picker Chips */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold text-muted-foreground">Wallet</label>
+            <label className="text-xs font-bold text-muted-foreground">Wallet</label>
             {!existing && onCreateWallet && (
               <button
                 type="button"
                 onClick={onCreateWallet}
-                className="text-xs font-semibold text-primary inline-flex items-center gap-1 cursor-pointer"
+                className="text-xs font-bold text-primary inline-flex items-center gap-0.5 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 New Wallet
@@ -206,37 +202,42 @@ export function TransferForm({
                   key={w.id}
                   type="button"
                   onClick={() => setWalletId(w.id)}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold transition-[transform,color,background-color] active:scale-95 cursor-pointer ${
                     selected
-                      ? 'bg-primary text-primary-foreground shadow-xs'
+                      ? 'bg-trip-gradient shadow-xs'
                       : 'bg-subtle text-muted-foreground hover:text-foreground'
                   }`}
                 >
-                  {w.kind === 'cash' ? '💵' : '📱'} {w.name}{' '}
-                  <span className="font-money opacity-80">({w.currency})</span>
+                  {w.kind === 'cash' ? (
+                    <Banknote className="w-3.5 h-3.5" />
+                  ) : (
+                    <Smartphone className="w-3.5 h-3.5" />
+                  )}
+                  <span>{w.name}</span>
+                  <span className="font-money text-[10px] opacity-80">({w.currency})</span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Home & Local Amounts */}
+        {/* Home & Local Amount Cards */}
         <div className="grid grid-cols-2 gap-2.5">
-          <div className="space-y-1">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-muted-foreground">
+          <div className="p-3 rounded-2xl bg-subtle space-y-1.5">
+            <div className="flex items-center justify-between gap-1">
+              <label className="text-[11px] font-bold text-muted-foreground">
                 {type === 'fund' ? 'Paid' : 'Got Back'}
               </label>
-              <div className="flex gap-1 text-[11px] font-money font-bold">
+              <div className="flex gap-1 text-[10px] font-money font-bold">
                 {(['MYR', 'SGD'] as const).map((c) => (
                   <button
                     key={c}
                     type="button"
                     onClick={() => setHomeCurrency(c)}
-                    className={`px-1.5 py-0.5 rounded cursor-pointer ${
+                    className={`px-1.5 py-0.5 rounded-lg cursor-pointer transition-colors ${
                       homeCurrency === c
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-subtle text-muted-foreground'
+                        ? 'bg-trip-gradient'
+                        : 'bg-surface text-muted-foreground'
                     }`}
                   >
                     {c}
@@ -248,49 +249,47 @@ export function TransferForm({
               type="text"
               inputMode="decimal"
               required
-              placeholder={homeCurrency === 'MYR' ? 'e.g. 600' : 'e.g. 100'}
+              placeholder="0"
               value={homeText}
               onChange={(e) => setHomeText(e.target.value)}
-              className="w-full h-11 px-3 rounded-xl bg-subtle font-money text-sm font-bold outline-none focus:ring-2 focus:ring-primary"
+              className="w-full bg-transparent font-amount text-xl font-extrabold outline-none"
             />
           </div>
 
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-muted-foreground">
+          <div className="p-3 rounded-2xl bg-subtle space-y-1.5">
+            <label className="text-[11px] font-bold text-muted-foreground block">
               {type === 'fund' ? 'Received' : 'Returned'} ({targetCurrency})
             </label>
             <input
               type="text"
               inputMode="decimal"
               required
-              placeholder="e.g. 3.4m, 225k"
+              placeholder="0"
               value={localText}
               onChange={(e) => setLocalText(e.target.value)}
-              className="w-full h-11 px-3 rounded-xl bg-subtle font-money text-sm font-bold outline-none focus:ring-2 focus:ring-primary"
+              className="w-full bg-transparent font-amount text-xl font-extrabold outline-none"
             />
           </div>
         </div>
 
-        {/* Date, Optional Account, Optional MYR Rate Override */}
+        {/* Date & Account */}
         <div className="grid grid-cols-2 gap-2.5">
           <div className="space-y-1">
-            <label className="text-xs font-semibold text-muted-foreground">Date</label>
+            <label className="text-xs font-bold text-muted-foreground">Date</label>
             <input
               type="date"
               required
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full h-10 px-2.5 rounded-xl bg-subtle text-xs font-money outline-none"
+              className="w-full h-10 px-3 rounded-2xl bg-subtle text-xs font-money outline-none"
             />
           </div>
           <div className="space-y-1">
-            <label className="text-xs font-semibold text-muted-foreground">
-              Account <span className="font-normal">(opt.)</span>
-            </label>
+            <label className="text-xs font-bold text-muted-foreground">Account</label>
             <select
               value={accountId}
               onChange={(e) => setAccountId(e.target.value)}
-              className="w-full h-10 px-2.5 rounded-xl bg-subtle text-xs outline-none"
+              className="w-full h-10 px-3 rounded-2xl bg-subtle text-xs outline-none"
             >
               <option value="">None</option>
               {activeAccounts.map((a) => (
@@ -305,26 +304,26 @@ export function TransferForm({
         <div className="grid grid-cols-2 gap-2.5">
           <input
             type="text"
-            placeholder="Note (e.g. Airport money changer)"
+            placeholder="Note"
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            className="h-10 px-3 rounded-xl bg-subtle text-xs outline-none"
+            className="h-10 px-3.5 rounded-2xl bg-subtle text-xs outline-none"
           />
           {homeCurrency === 'MYR' && (
             <input
               type="text"
               inputMode="decimal"
-              placeholder={`MYR rate (default ${trip.rates.MYR ?? '3.30'})`}
+              placeholder={`Rate (${trip.rates.MYR ?? '3.30'})`}
               value={rateOverride}
               onChange={(e) => setRateOverride(e.target.value)}
-              className="h-10 px-3 rounded-xl bg-subtle text-xs font-money outline-none"
+              className="h-10 px-3.5 rounded-2xl bg-subtle text-xs font-money outline-none"
             />
           )}
         </div>
 
         {/* Live Implied Rate Preview */}
         {previewSGD && (
-          <div className="rounded-2xl bg-subtle p-3 space-y-1 text-xs font-money">
+          <div className="rounded-2xl bg-subtle p-3.5 space-y-1 text-xs font-money">
             <div className="flex justify-between">
               <span className="font-sans text-muted-foreground">Wallet Funding Impact</span>
               <span className={`font-bold ${type === 'convertBack' ? 'text-owed' : ''}`}>
@@ -348,6 +347,7 @@ export function TransferForm({
             <Button
               variant="danger"
               size="lg"
+              aria-label="Delete transfer"
               onClick={() => setConfirmDelete(true)}
               className="px-4"
             >

@@ -1,73 +1,112 @@
 @import 'tailwindcss';
 
 :root {
-  --bg: #f7f6f2;
+  color-scheme: light;
+  --bg: #f5f7fa;
   --surface: #ffffff;
-  --subtle: #efece6;
-  --border: #e4dfd5;
-  --ink: #181a1b;
-  --muted: #64686b;
+  --subtle: #eceff5;
+  --border: rgba(15, 23, 42, 0.08);
+  --shadow-card: 0 10px 26px -10px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
+  --ink: #111827;
+  --muted: #5b667a;
 
-  --brand: #0f766e;
-  --brand-hover: #115e59;
+  --brand: #0e6ba8;
+  --brand-hover: #0b578a;
   --brand-fg: #ffffff;
-  --brand-soft: #e6f6f4;
+  --brand-soft: #e8f4fc;
 
-  --owed: #15803d;
-  --owed-soft: #dcfce7;
-  --owe: #be123c;
-  --owe-soft: #ffe4e6;
+  --new-card:
+    radial-gradient(circle at 92% 18%, rgba(14, 165, 233, 0.14), transparent 56%),
+    radial-gradient(circle at 12% 88%, rgba(249, 115, 22, 0.10), transparent 54%),
+    linear-gradient(135deg, #ffffff 0%, #f1f6fc 100%);
+  --new-card-border: rgba(14, 107, 168, 0.42);
+
+  --spotlight-bg: #111827;
+  --spotlight-fg: #f8fafc;
+  --dock-bg: rgba(255, 255, 255, 0.92);
+  --dock-border: rgba(15, 23, 42, 0.09);
+
+  --owed: #059669;
+  --owed-soft: #e6f9f0;
+  --owe: #e11d48;
+  --owe-soft: #ffeaf0;
   --warn: #b45309;
   --warn-soft: #fef3c7;
-  --planned: #1d4ed8;
-  --planned-soft: #dbeafe;
+  --planned: #4f46e5;
+  --planned-soft: #eef2ff;
 }
 
 .dark {
-  --bg: #0f1214;
-  --surface: #171c1f;
-  --subtle: #20272b;
-  --border: #2a3338;
-  --ink: #f3f4f6;
-  --muted: #9ca3af;
+  color-scheme: dark;
+  --bg: #0a0c10;
+  --surface: #131720;
+  --subtle: #1a202d;
+  --border: rgba(255, 255, 255, 0.08);
+  --shadow-card: 0 14px 32px -12px rgba(0, 0, 0, 0.62);
+  --ink: #f5f7fa;
+  --muted: #8e9bae;
 
-  --brand: #2dd4bf;
-  --brand-hover: #14b8a6;
-  --brand-fg: #042f2e;
-  --brand-soft: #134e4a;
+  --brand: #38bdf8;
+  --brand-hover: #0ea5e9;
+  --brand-fg: #082f49;
+  --brand-soft: rgba(56, 189, 248, 0.14);
 
-  --owed: #4ade80;
-  --owed-soft: #14532d;
+  --new-card:
+    radial-gradient(circle at 90% 18%, rgba(56, 189, 248, 0.16), transparent 56%),
+    radial-gradient(circle at 12% 86%, rgba(249, 115, 22, 0.12), transparent 56%),
+    linear-gradient(135deg, #131720 0%, #172133 100%);
+  --new-card-border: rgba(148, 163, 184, 0.34);
+
+  --spotlight-bg: #1a2234;
+  --spotlight-fg: #f8fafc;
+  --dock-bg: rgba(18, 22, 31, 0.90);
+  --dock-border: rgba(255, 255, 255, 0.10);
+
+  --owed: #34d399;
+  --owed-soft: rgba(16, 185, 129, 0.16);
   --owe: #fb7185;
-  --owe-soft: #4c0519;
+  --owe-soft: rgba(244, 63, 94, 0.16);
   --warn: #fbbf24;
-  --warn-soft: #451a03;
-  --planned: #60a5fa;
-  --planned-soft: #172554;
+  --warn-soft: rgba(245, 158, 11, 0.16);
+  --planned: #818cf8;
+  --planned-soft: rgba(99, 102, 241, 0.18);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
-    --bg: #0f1214;
-    --surface: #171c1f;
-    --subtle: #20272b;
-    --border: #2a3338;
-    --ink: #f3f4f6;
-    --muted: #9ca3af;
+    color-scheme: dark;
+    --bg: #0a0c10;
+    --surface: #131720;
+    --subtle: #1a202d;
+    --border: rgba(255, 255, 255, 0.08);
+    --shadow-card: 0 14px 32px -12px rgba(0, 0, 0, 0.62);
+    --ink: #f5f7fa;
+    --muted: #8e9bae;
 
-    --brand: #2dd4bf;
-    --brand-hover: #14b8a6;
-    --brand-fg: #042f2e;
-    --brand-soft: #134e4a;
+    --brand: #38bdf8;
+    --brand-hover: #0ea5e9;
+    --brand-fg: #082f49;
+    --brand-soft: rgba(56, 189, 248, 0.14);
 
-    --owed: #4ade80;
-    --owed-soft: #14532d;
+    --new-card:
+      radial-gradient(circle at 90% 18%, rgba(56, 189, 248, 0.16), transparent 56%),
+      radial-gradient(circle at 12% 86%, rgba(249, 115, 22, 0.12), transparent 56%),
+      linear-gradient(135deg, #131720 0%, #172133 100%);
+    --new-card-border: rgba(148, 163, 184, 0.34);
+
+    --spotlight-bg: #1a2234;
+    --spotlight-fg: #f8fafc;
+    --dock-bg: rgba(18, 22, 31, 0.90);
+    --dock-border: rgba(255, 255, 255, 0.10);
+
+    --owed: #34d399;
+    --owed-soft: rgba(16, 185, 129, 0.16);
     --owe: #fb7185;
-    --owe-soft: #4c0519;
+    --owe-soft: rgba(244, 63, 94, 0.16);
     --warn: #fbbf24;
-    --warn-soft: #451a03;
-    --planned: #60a5fa;
-    --planned-soft: #172554;
+    --warn-soft: rgba(245, 158, 11, 0.16);
+    --planned: #818cf8;
+    --planned-soft: rgba(99, 102, 241, 0.18);
   }
 }
 
@@ -91,7 +130,6 @@
   --color-planned-soft: var(--planned-soft);
 
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 @layer base {
@@ -105,7 +143,84 @@
   }
 }
 
-.font-money {
-  font-family: var(--font-mono);
+.font-money,
+.font-amount {
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
+}
+
+.meridian-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+
+.meridian-spotlight {
+  background: var(--spotlight-bg);
+  color: var(--spotlight-fg);
+}
+
+.meridian-dock {
+  background: var(--dock-bg);
+  border: 1px solid var(--dock-border);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.bg-trip-gradient {
+  background: var(--trip-gradient, var(--brand));
+  color: var(--brand-fg);
+}
+
+.topo-pattern {
+  background-image: repeating-radial-gradient(
+    circle at 92% 14%,
+    transparent 0,
+    transparent 18px,
+    rgba(255, 255, 255, 0.065) 19px,
+    transparent 20px
+  );
+}
+
+.guilloche-pattern {
+  background-image:
+    repeating-linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0.045) 0px,
+      rgba(255, 255, 255, 0.045) 1px,
+      transparent 1px,
+      transparent 14px
+    ),
+    repeating-radial-gradient(
+      circle at 86% 18%,
+      transparent 0,
+      transparent 22px,
+      rgba(255, 255, 255, 0.07) 23px,
+      transparent 24px
+    );
+}
+
+.mask-fade-x {
+  -webkit-mask-image: linear-gradient(to right, black 0%, black 88%, transparent 100%);
+  mask-image: linear-gradient(to right, black 0%, black 88%, transparent 100%);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

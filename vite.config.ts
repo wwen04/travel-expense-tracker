@@ -20,8 +20,8 @@ export default defineConfig({
         short_name: 'TravelLedger',
         description:
           'Offline-first two-ledger travel expense tracker for wallets, multi-currency spending, and Splitwise group trips.',
-        theme_color: '#0F766E',
-        background_color: '#F7F6F2',
+        theme_color: '#0D253F',
+        background_color: '#F4F6FA',
         display: 'standalone',
         orientation: 'portrait',
         scope: '/travel-expense-tracker/',
@@ -60,7 +60,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           react: ['react', 'react-dom', 'react-router-dom'],
-          charts: ['recharts'],
+          motion: ['motion'],
           storage: ['dexie', 'dexie-react-hooks', 'zod', 'big.js'],
         },
       },

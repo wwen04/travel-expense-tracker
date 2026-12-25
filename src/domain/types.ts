@@ -33,12 +33,13 @@ export interface Trip {
   id: ID;
   name: string;
   emoji?: string;
+  themeId?: string;
   places?: string[]; // optional route/cities, e.g. ['Kunming', 'Dali', 'Lijiang', 'Shangri-La']
   startDate?: ISODate;
   endDate?: ISODate;
-  statusOverride?: TripStatus;
-  unitSize: number; // people in "our unit" (default 2) -> per-person view & split helper
+  unitSize: number; // people in "our unit" (default 2) -> split helper
   isGroupTrip: boolean; // shows split fields + group balance
+  defaultGroupSize?: number; // default N people for group split helper (e.g. 4, 6, 8)
   rates: Record<CurrencyCode, DecimalString>; // 1 SGD = X; e.g. { MYR: '3.30', VND: '19500' }
   defaultCurrency?: CurrencyCode; // prefill for quick add (e.g. VND)
   notes?: string;
@@ -96,7 +97,6 @@ export interface FlightDetails {
   departDate: ISODate;
   returnDate?: ISODate;
   pax: number;
-  bookedOn: ISODate;
 }
 
 export interface StayDetails {

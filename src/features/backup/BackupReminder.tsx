@@ -1,6 +1,5 @@
 import { Share2 } from 'lucide-react';
 import { useState } from 'react';
-import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { shareOrDownloadBackup, useBackupStatus } from '@/db';
 
@@ -35,20 +34,23 @@ export function BackupReminder() {
   }
 
   return (
-    <div className="rounded-2xl bg-warn-soft text-warn p-3.5 flex items-center justify-between gap-3 border border-warn/20">
-      <div className="min-w-0">
-        <div className="text-xs font-bold">Backup recommended</div>
-        <div className="text-xs opacity-90">{subtitle}</div>
+    <div className="meridian-spotlight rounded-2xl px-4 py-3 flex items-center justify-between gap-3 shadow-sm">
+      <div className="flex items-center gap-2.5 min-w-0">
+        <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" aria-hidden="true" />
+        <div className="min-w-0">
+          <div className="text-xs font-bold truncate">Backup recommended</div>
+          <div className="text-[11px] opacity-75 truncate">{subtitle}</div>
+        </div>
       </div>
-      <Button
-        size="sm"
+      <button
+        type="button"
         disabled={busy}
         onClick={() => void handleExport()}
-        className="bg-warn text-white shrink-0 h-9 px-3"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/20 text-xs font-bold shrink-0 cursor-pointer disabled:opacity-50"
       >
         <Share2 className="w-3.5 h-3.5" />
-        Share JSON
-      </Button>
+        {busy ? 'Sharing…' : 'Share'}
+      </button>
     </div>
   );
 }

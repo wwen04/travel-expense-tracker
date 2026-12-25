@@ -1,5 +1,7 @@
+import { AnimatePresence, m } from 'motion/react';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { SPRING_PILL } from './MotionPrimitives';
 
 type ToastTone = 'default' | 'success' | 'error';
 
@@ -33,22 +35,29 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={cn(
-            'fixed bottom-6 left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-full text-xs font-semibold shadow-lg max-w-[90vw] text-center transition-all',
-            toast.tone === 'error'
-              ? 'bg-owe text-white'
-              : toast.tone === 'success'
-                ? 'bg-owed text-white'
-                : 'bg-foreground text-background',
-          )}
-        >
-          {toast.message}
-        </div>
-      )}
+      <AnimatePresence>
+        {toast && (
+          <m.div
+            key={toast.id}
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 18, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            transition={SPRING_PILL}
+            className={cn(
+              'fixed bottom-24 sm:bottom-8 left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-full text-xs font-bold shadow-xl max-w-[90vw] text-center',
+              toast.tone === 'error'
+                ? 'bg-owe text-white'
+                : toast.tone === 'success'
+                  ? 'bg-owed text-white'
+                  : 'meridian-spotlight',
+            )}
+          >
+            {toast.message}
+          </m.div>
+        )}
+      </AnimatePresence>
     </ToastContext.Provider>
   );
 }

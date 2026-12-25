@@ -117,7 +117,6 @@ describe('computeTripLedger', () => {
             departDate: '2026-12-18',
             returnDate: '2026-12-22',
             pax: 2,
-            bookedOn: '2026-10-01',
           },
           createdAt: NOW,
           updatedAt: NOW,

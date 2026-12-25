@@ -1,7 +1,9 @@
-import { Trash2 } from 'lucide-react';
+import { Banknote, CreditCard, Plus, Smartphone, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { getCategoryIcon } from '@/components/ui/CategoryBadge';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Accordion } from '@/components/ui/MotionPrimitives';
 import { useToast } from '@/components/ui/Toast';
 import { deleteExpense, saveExpense } from '@/db';
 import {
@@ -62,14 +64,23 @@ export function ExpenseForm({
   const [currency, setCurrency] = useState<CurrencyCode>(initialCurrency);
   const [totalText, setTotalText] = useState<string>(() => {
     if (!existing) return '';
-    const minor = existing.paidBy === 'me' && existing.payment ? existing.payment.total : existing.share;
+    const minor =
+      existing.paidBy === 'me' && existing.payment ? existing.payment.total : existing.share;
     return fromMinor(minor, existing.currency).toString();
   });
   const [isSplit, setIsSplit] = useState<boolean>(() => {
     if (!existing) return false;
-    return existing.paidBy === 'me' && existing.payment !== undefined && existing.payment.total !== existing.share;
+    return (
+      existing.paidBy === 'me' &&
+      existing.payment !== undefined &&
+      existing.payment.total !== existing.share
+    );
   });
-  const [groupN, setGroupN] = useState<number>(Math.max(trip.unitSize + 1, 4));
+  const [groupN, setGroupN] = useState<number>(
+    trip.defaultGroupSize
+      ? Math.max(trip.unitSize + 1, trip.defaultGroupSize)
+      : Math.max(trip.unitSize + 1, 4),
+  );
   const [shareText, setShareText] = useState<string>(() => {
     if (!existing) return '';
     return fromMinor(existing.share, existing.currency).toString();
@@ -89,17 +100,21 @@ export function ExpenseForm({
   const [rateOverride, setRateOverride] = useState(existing?.rateOverride ?? '');
   const [note, setNote] = useState(existing?.note ?? '');
 
-  // Optional flight / stay structured fields
+  // Structured flight / stay fields
   const [flightOrigin, setFlightOrigin] = useState(existing?.flight?.origin ?? 'SIN');
   const [flightDest, setFlightDest] = useState(existing?.flight?.destination ?? '');
   const [flightDepart, setFlightDepart] = useState(
     existing?.flight?.departDate ?? trip.startDate ?? todayISO(),
   );
-  const [flightReturn, setFlightReturn] = useState(existing?.flight?.returnDate ?? trip.endDate ?? '');
+  const [flightReturn, setFlightReturn] = useState(
+    existing?.flight?.returnDate ?? trip.endDate ?? '',
+  );
   const [flightPax, setFlightPax] = useState(existing?.flight?.pax ?? trip.unitSize);
-  const [flightBookedOn, setFlightBookedOn] = useState(existing?.flight?.bookedOn ?? todayISO());
 
-  const [stayCity, setStayCity] = useState(existing?.stay?.city ?? trip.places?.[0] ?? '');
+  const [stayCity, setStayCity] = useState(
+    existing?.stay?.city ?? existing?.place ?? trip.places?.[0] ?? '',
+  );
+  const [stayCityTouched, setStayCityTouched] = useState(Boolean(existing?.stay?.city));
   const [stayNights, setStayNights] = useState(existing?.stay?.nights ?? 2);
   const [stayGuests, setStayGuests] = useState(existing?.stay?.guests ?? trip.unitSize);
 
@@ -136,8 +151,11 @@ export function ExpenseForm({
     }
   }
 
-  function handleCategoryPick(cat: CategoryId) {
-    setCategory(cat);
+  function handlePlaceChange(nextPlace: string) {
+    setPlace(nextPlace);
+    if (!stayCityTouched && nextPlace.trim()) {
+      setStayCity(nextPlace);
+    }
   }
 
   function applyEqualSplit(nextN: number) {
@@ -190,26 +208,55 @@ export function ExpenseForm({
       return;
     }
 
+    if (category === 'flights') {
+      if (!flightOrigin.trim() || !flightDest.trim()) {
+        showToast('Enter From and To airport/city for the flight', 'error');
+        return;
+      }
+      if (!flightDepart) {
+        showToast('Select a departure date for the flight', 'error');
+        return;
+      }
+      if (!Number.isFinite(flightPax) || flightPax < 1) {
+        showToast('Flight pax must be at least 1', 'error');
+        return;
+      }
+    }
+
+    if (category === 'accommodation') {
+      if (!stayCity.trim()) {
+        showToast('Enter a city for the stay', 'error');
+        return;
+      }
+      if (!Number.isFinite(stayNights) || stayNights < 1) {
+        showToast('Stay nights must be at least 1', 'error');
+        return;
+      }
+      if (!Number.isFinite(stayGuests) || stayGuests < 1) {
+        showToast('Stay guests must be at least 1', 'error');
+        return;
+      }
+    }
+
     const desc = description.trim() || CATEGORY_MAP[category].label;
 
     const flight =
-      category === 'flights' && flightOrigin.trim() && flightDest.trim()
+      category === 'flights'
         ? {
             origin: flightOrigin.trim().toUpperCase(),
             destination: flightDest.trim().toUpperCase(),
-            departDate: flightDepart || date,
+            departDate: flightDepart,
             returnDate: flightReturn || undefined,
-            pax: Math.max(1, flightPax),
-            bookedOn: flightBookedOn || date,
+            pax: Math.max(1, Math.round(flightPax)),
           }
         : undefined;
 
     const stay =
-      category === 'accommodation' && stayCity.trim()
+      category === 'accommodation'
         ? {
             city: stayCity.trim(),
-            nights: Math.max(1, stayNights),
-            guests: Math.max(1, stayGuests),
+            nights: Math.max(1, Math.round(stayNights)),
+            guests: Math.max(1, Math.round(stayGuests)),
           }
         : undefined;
 
@@ -247,7 +294,6 @@ export function ExpenseForm({
   const owedMinorPreview =
     paidBy === 'me' && parsedTotal !== null && parsedShare !== null ? parsedTotal - parsedShare : 0;
 
-  // Quick wallet rate preview for SGD estimate
   const previewWalletState = selectedWallet
     ? ledger.wallets.find((w) => w.wallet.id === selectedWallet.id)
     : undefined;
@@ -255,57 +301,59 @@ export function ExpenseForm({
   return (
     <>
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        {/* Paid By toggle (shown for group trips or when editing friend-paid) */}
+        {/* Paid By Switch */}
         {(trip.isGroupTrip || paidBy === 'friend') && (
-          <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-subtle text-xs font-bold">
             <button
               type="button"
               onClick={() => setPaidBy('me')}
-              className={`py-2.5 rounded-xl border transition-colors cursor-pointer ${
+              className={`py-2 rounded-xl transition-[color,background-color] cursor-pointer ${
                 paidBy === 'me'
-                  ? 'bg-primary-soft text-primary border-primary'
-                  : 'bg-subtle text-muted-foreground border-transparent'
+                  ? 'bg-trip-gradient shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              💳 I Paid (Wallet / Card)
+              I paid
             </button>
             <button
               type="button"
               onClick={() => setPaidBy('friend')}
-              className={`py-2.5 rounded-xl border transition-colors cursor-pointer ${
+              className={`py-2 rounded-xl transition-[color,background-color] cursor-pointer ${
                 paidBy === 'friend'
-                  ? 'bg-owe-soft text-owe border-owe'
-                  : 'bg-subtle text-muted-foreground border-transparent'
+                  ? 'bg-owe-soft text-owe shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              🤝 Friend Paid (Splitwise)
+              Friend paid
             </button>
           </div>
         )}
 
-        {/* Amount + Currency */}
-        <div className="grid grid-cols-3 gap-2">
-          <div className="col-span-2 space-y-1">
-            <label className="text-xs font-semibold text-muted-foreground">
-              {paidBy === 'friend' ? 'Our Share (from Splitwise)' : isSplit ? 'Total Paid' : 'Amount'}
-            </label>
+        {/* Hero Centered Amount + Currency */}
+        <div className="rounded-[24px] bg-subtle/70 border border-border px-4 py-4 text-center space-y-1.5">
+          <label
+            htmlFor="expense-hero-amount"
+            className="block text-xs font-semibold text-muted-foreground"
+          >
+            {paidBy === 'friend' ? 'Your share' : isSplit ? 'Total paid' : 'Amount'}
+          </label>
+          <div className="flex items-center justify-center gap-2">
             <input
+              id="expense-hero-amount"
               type="text"
               inputMode="decimal"
               required
-              placeholder="e.g. 100k, 55k, 12.50"
+              placeholder="0"
               value={totalText}
               onChange={(e) => setTotalText(e.target.value)}
-              className="w-full h-11 px-3 rounded-xl bg-subtle font-money text-base font-bold outline-none focus:ring-2 focus:ring-primary"
+              className="w-44 text-center bg-transparent font-amount text-3xl font-extrabold tracking-tight outline-none placeholder:text-muted-foreground/40"
             />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-muted-foreground">Currency</label>
             <select
+              aria-label="Currency"
               value={currency}
               disabled={paidBy === 'me' && selectedWallet !== undefined}
               onChange={(e) => setCurrency(e.target.value)}
-              className="w-full h-11 px-2.5 rounded-xl bg-subtle font-money text-sm font-bold outline-none disabled:opacity-70"
+              className="h-9 px-2.5 rounded-xl bg-surface border border-border font-money text-xs font-bold outline-none disabled:opacity-70 cursor-pointer"
             >
               {COMMON_CURRENCIES.map((c) => (
                 <option key={c.code} value={c.code}>
@@ -316,105 +364,130 @@ export function ExpenseForm({
           </div>
         </div>
 
-        {/* Paid With (when paidBy === 'me') */}
+        {/* Paid With Horizontal Chips */}
         {paidBy === 'me' && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-muted-foreground">Paid With</label>
-              {onCreateWallet && wallets.length === 0 && (
+              <label className="text-xs font-bold text-muted-foreground">Paid With</label>
+              {onCreateWallet && (
                 <button
                   type="button"
                   onClick={onCreateWallet}
-                  className="text-xs font-semibold text-primary cursor-pointer"
+                  className="text-xs font-bold text-primary inline-flex items-center gap-0.5 cursor-pointer"
                 >
-                  + New Wallet
+                  <Plus className="w-3.5 h-3.5" />
+                  New Wallet
                 </button>
               )}
             </div>
+
             {wallets.length === 0 && activeAccounts.length === 0 ? (
-              <div className="rounded-xl bg-warn-soft text-warn p-3 text-xs">
-                No wallets or accounts yet. Create a wallet from the <strong>Wallets</strong> tab or
-                add a card in <strong>Settings</strong>.
+              <div className="rounded-2xl bg-warn-soft text-warn p-3 text-xs">
+                No wallets or accounts yet. Create a wallet from <strong>Wallets</strong> or add a
+                card in <strong>Settings</strong>.
               </div>
             ) : (
-              <select
-                value={payKey}
-                onChange={(e) => handleSelectPayment(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl bg-subtle text-sm font-semibold outline-none focus:ring-2 focus:ring-primary"
-              >
-                {wallets.length > 0 && (
-                  <optgroup label="Trip Wallets (Cash / Apps)">
-                    {wallets.map((w) => (
-                      <option key={w.id} value={`wallet:${w.id}`}>
-                        {w.kind === 'cash' ? '💵' : '📱'} {w.name} ({w.currency})
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                {activeAccounts.length > 0 && (
-                  <optgroup label="Accounts (Cards / Banks)">
-                    {activeAccounts.map((a) => (
-                      <option key={a.id} value={`account:${a.id}`}>
-                        💳 {a.name} (bills {a.billingCurrency})
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
+              <div className="flex gap-2 overflow-x-auto no-scrollbar mask-fade-x pr-6 pb-0.5">
+                {wallets.map((w) => {
+                  const key = `wallet:${w.id}`;
+                  const active = payKey === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => handleSelectPayment(key)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-[transform,color,background-color] active:scale-95 cursor-pointer ${
+                        active
+                          ? 'bg-trip-gradient shadow-sm'
+                          : 'bg-subtle text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {w.kind === 'cash' ? (
+                        <Banknote className="w-3.5 h-3.5" />
+                      ) : (
+                        <Smartphone className="w-3.5 h-3.5" />
+                      )}
+                      <span>{w.name}</span>
+                      <span className="font-money text-[10px] opacity-80">{w.currency}</span>
+                    </button>
+                  );
+                })}
+                {activeAccounts.map((a) => {
+                  const key = `account:${a.id}`;
+                  const active = payKey === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => handleSelectPayment(key)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-[transform,color,background-color] active:scale-95 cursor-pointer ${
+                        active
+                          ? 'bg-trip-gradient shadow-sm'
+                          : 'bg-subtle text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      <CreditCard className="w-3.5 h-3.5" />
+                      <span>{a.name}</span>
+                      <span className="font-money text-[10px] opacity-80">
+                        {a.billingCurrency}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
         )}
 
-        {/* Foreign Card Billed Amount (optional) */}
-        {isForeignCard && selectedAccount && (
-          <div className="p-3 rounded-xl bg-warn-soft/50 border border-warn/30 space-y-1.5">
-            <label className="text-xs font-bold text-warn">
-              Billed Amount in {selectedAccount.billingCurrency}{' '}
-              <span className="font-normal">(optional — fill in from bank app)</span>
-            </label>
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder={`Leave blank to estimate; or enter ${selectedAccount.billingCurrency} billed`}
-              value={billedText}
-              onChange={(e) => setBilledText(e.target.value)}
-              className="w-full h-10 px-3 rounded-xl bg-surface font-money text-sm font-bold outline-none focus:ring-2 focus:ring-warn"
-            />
-          </div>
-        )}
-
-        {/* Group Split Section (when paidBy === 'me' and group trip) */}
-        {paidBy === 'me' && trip.isGroupTrip && (
-          <div className="rounded-2xl bg-subtle/70 border border-border p-3 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isSplit}
-                  onChange={(e) => {
-                    const next = e.target.checked;
-                    setIsSplit(next);
-                    if (next && !shareText && equalSplitMinor !== null) {
-                      setShareText(fromMinor(equalSplitMinor, currency).toString());
-                    }
-                  }}
-                  className="w-4 h-4 accent-primary cursor-pointer"
-                />
-                Split with group (we fronted for friends)
+        {/* Foreign Card Billed Amount */}
+        <Accordion open={Boolean(isForeignCard && selectedAccount)}>
+          {selectedAccount && (
+            <div className="p-3.5 rounded-2xl bg-warn-soft/60 border border-warn/30 space-y-1.5">
+              <label className="text-xs font-bold text-warn block">
+                Billed amount ({selectedAccount.billingCurrency})
               </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder={selectedAccount.billingCurrency}
+                value={billedText}
+                onChange={(e) => setBilledText(e.target.value)}
+                className="w-full h-10 px-3 rounded-xl bg-surface font-money text-sm font-bold outline-none focus:ring-2 focus:ring-warn"
+              />
             </div>
+          )}
+        </Accordion>
 
-            {isSplit && (
-              <div className="space-y-2 pt-1">
+        {/* Group Split Section */}
+        {paidBy === 'me' && trip.isGroupTrip && (
+          <div className="meridian-card rounded-2xl p-3.5 space-y-2.5">
+            <label className="flex items-center justify-between gap-2 text-xs font-bold cursor-pointer">
+              <span>Split with group</span>
+              <input
+                type="checkbox"
+                checked={isSplit}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setIsSplit(next);
+                  if (next && !shareText && equalSplitMinor !== null) {
+                    setShareText(fromMinor(equalSplitMinor, currency).toString());
+                  }
+                }}
+                className="w-4 h-4 accent-primary cursor-pointer"
+              />
+            </label>
+
+            <Accordion open={isSplit}>
+              <div className="space-y-2.5 pt-1">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-muted-foreground">
-                    Helper: N people (our unit = {trip.unitSize})
+                    Split ways ({trip.unitSize} in unit)
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => applyEqualSplit(Math.max(trip.unitSize + 1, groupN - 1))}
-                      className="w-7 h-7 rounded-lg bg-surface font-bold cursor-pointer"
+                      className="w-7 h-7 rounded-xl bg-subtle font-bold cursor-pointer"
                     >
                       −
                     </button>
@@ -422,7 +495,7 @@ export function ExpenseForm({
                     <button
                       type="button"
                       onClick={() => applyEqualSplit(groupN + 1)}
-                      className="w-7 h-7 rounded-lg bg-surface font-bold cursor-pointer"
+                      className="w-7 h-7 rounded-xl bg-subtle font-bold cursor-pointer"
                     >
                       +
                     </button>
@@ -432,90 +505,96 @@ export function ExpenseForm({
                   <input
                     type="text"
                     inputMode="decimal"
-                    placeholder="Our exact share (e.g. 43k)"
+                    placeholder="Your share"
                     value={shareText}
                     onChange={(e) => setShareText(e.target.value)}
-                    className="flex-1 h-10 px-3 rounded-xl bg-surface font-money text-sm font-bold outline-none focus:ring-2 focus:ring-primary"
+                    className="flex-1 h-10 px-3 rounded-xl bg-subtle font-money text-sm font-bold outline-none focus:ring-2 focus:ring-primary"
                   />
                   {equalSplitMinor !== null && (
                     <Button
-                      variant="secondary"
+                      variant="soft"
                       size="sm"
                       onClick={() =>
                         setShareText(fromMinor(equalSplitMinor, currency).toString())
                       }
                       className="h-10 shrink-0 font-money"
                     >
-                      Equal ({formatMoney(equalSplitMinor, currency, { showCode: false, compact: true })})
+                      Equal (
+                      {formatMoney(equalSplitMinor, currency, {
+                        showCode: false,
+                        compact: true,
+                      })}
+                      )
                     </Button>
                   )}
                 </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Type any unequal share directly (e.g. 43k out of 100k).
-                </p>
               </div>
-            )}
+            </Accordion>
           </div>
         )}
 
-        {/* Category Chips */}
+        {/* Color-Coded Category Chips */}
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-muted-foreground">Category</label>
+          <label className="text-xs font-bold text-muted-foreground">Category</label>
           <div className="flex flex-wrap gap-1.5">
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => handleCategoryPick(cat.id)}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                  category === cat.id
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-subtle text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {cat.emoji} {cat.shortLabel}
-              </button>
-            ))}
+            {CATEGORIES.map((cat) => {
+              const Icon = getCategoryIcon(cat.id);
+              const active = category === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setCategory(cat.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-[transform,color,background-color] active:scale-95 cursor-pointer ${
+                    active
+                      ? 'text-white shadow-xs'
+                      : 'bg-subtle text-muted-foreground hover:text-foreground'
+                  }`}
+                  style={active ? { backgroundColor: cat.color } : undefined}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {cat.shortLabel}
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {/* Description & Date */}
         <div className="grid grid-cols-5 gap-2">
           <div className="col-span-3 space-y-1">
-            <label className="text-xs font-semibold text-muted-foreground">Description</label>
+            <label className="text-xs font-bold text-muted-foreground">Description</label>
             <input
               type="text"
               placeholder={CATEGORY_MAP[category].label}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full h-11 px-3 rounded-xl bg-subtle text-sm outline-none focus:ring-2 focus:ring-primary"
+              className="w-full h-11 px-3.5 rounded-2xl bg-subtle text-sm outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
           <div className="col-span-2 space-y-1">
-            <label className="text-xs font-semibold text-muted-foreground">Date</label>
+            <label className="text-xs font-bold text-muted-foreground">Date</label>
             <input
               type="date"
               required
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full h-11 px-2.5 rounded-xl bg-subtle text-xs font-money outline-none focus:ring-2 focus:ring-primary"
+              className="w-full h-11 px-2.5 rounded-2xl bg-subtle text-xs font-money outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
         </div>
 
-        {/* Optional Place */}
+        {/* Place */}
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-muted-foreground">
-            Place <span className="font-normal">(optional)</span>
-          </label>
+          <label className="text-xs font-bold text-muted-foreground">Place</label>
           {trip.places && trip.places.length > 0 && (
             <div className="flex flex-wrap gap-1.5 pb-0.5">
               {trip.places.map((p) => (
                 <button
                   key={p}
                   type="button"
-                  onClick={() => setPlace((cur) => (cur === p ? '' : p))}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                  onClick={() => handlePlaceChange(place === p ? '' : p)}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
                     place === p
                       ? 'bg-primary-soft text-primary'
                       : 'bg-subtle text-muted-foreground'
@@ -528,129 +607,145 @@ export function ExpenseForm({
           )}
           <input
             type="text"
-            placeholder="e.g. Hanoi, Lijiang (leave blank if not needed)"
+            placeholder="City or area"
             value={place}
-            onChange={(e) => setPlace(e.target.value)}
-            className="w-full h-10 px-3 rounded-xl bg-subtle text-xs outline-none focus:ring-2 focus:ring-primary"
+            onChange={(e) => handlePlaceChange(e.target.value)}
+            className="w-full h-10 px-3.5 rounded-2xl bg-subtle text-xs outline-none focus:ring-2 focus:ring-primary"
           />
         </div>
 
         {/* Structured Flight Fields */}
-        {category === 'flights' && (
-          <div className="p-3 rounded-2xl bg-subtle/70 border border-border space-y-2.5">
-            <div className="text-xs font-bold">✈️ Flight Reference (optional)</div>
+        <Accordion open={category === 'flights'}>
+          <div className="p-3.5 rounded-2xl bg-subtle/70 border border-border space-y-2.5">
+            <div className="text-xs font-extrabold">Flight Details</div>
             <div className="grid grid-cols-3 gap-2">
-              <input
-                type="text"
-                placeholder="From (SIN)"
-                value={flightOrigin}
-                onChange={(e) => setFlightOrigin(e.target.value)}
-                className="h-9 px-2.5 rounded-lg bg-surface text-xs font-money uppercase outline-none"
-              />
-              <input
-                type="text"
-                placeholder="To (PVG)"
-                value={flightDest}
-                onChange={(e) => setFlightDest(e.target.value)}
-                className="h-9 px-2.5 rounded-lg bg-surface text-xs font-money uppercase outline-none"
-              />
-              <input
-                type="number"
-                min={1}
-                placeholder="Pax"
-                value={flightPax}
-                onChange={(e) => setFlightPax(Number(e.target.value) || 1)}
-                className="h-9 px-2.5 rounded-lg bg-surface text-xs font-money outline-none"
-              />
-            </div>
-            <div className="grid grid-cols-3 gap-2 text-[11px]">
-              <div>
-                <div className="text-muted-foreground mb-0.5">Depart</div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-muted-foreground block">From</label>
                 <input
-                  type="date"
-                  value={flightDepart}
-                  onChange={(e) => setFlightDepart(e.target.value)}
-                  className="w-full h-9 px-2 rounded-lg bg-surface font-money outline-none"
+                  type="text"
+                  required={category === 'flights'}
+                  placeholder="SIN"
+                  value={flightOrigin}
+                  onChange={(e) => setFlightOrigin(e.target.value)}
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-money font-bold uppercase outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
-              <div>
-                <div className="text-muted-foreground mb-0.5">Return</div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-muted-foreground block">To</label>
+                <input
+                  type="text"
+                  required={category === 'flights'}
+                  placeholder="SGN"
+                  value={flightDest}
+                  onChange={(e) => setFlightDest(e.target.value)}
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-money font-bold uppercase outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-muted-foreground block">Pax</label>
+                <input
+                  type="number"
+                  required={category === 'flights'}
+                  min={1}
+                  value={flightPax}
+                  onChange={(e) => setFlightPax(Number(e.target.value) || 1)}
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-money font-bold outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-muted-foreground block">Depart</label>
+                <input
+                  type="date"
+                  required={category === 'flights'}
+                  value={flightDepart}
+                  onChange={(e) => setFlightDepart(e.target.value)}
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-money outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-muted-foreground block">Return</label>
                 <input
                   type="date"
                   value={flightReturn}
                   onChange={(e) => setFlightReturn(e.target.value)}
-                  className="w-full h-9 px-2 rounded-lg bg-surface font-money outline-none"
-                />
-              </div>
-              <div>
-                <div className="text-muted-foreground mb-0.5">Booked On</div>
-                <input
-                  type="date"
-                  value={flightBookedOn}
-                  onChange={(e) => setFlightBookedOn(e.target.value)}
-                  className="w-full h-9 px-2 rounded-lg bg-surface font-money outline-none"
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-money outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
             </div>
           </div>
-        )}
+        </Accordion>
 
         {/* Structured Stay Fields */}
-        {category === 'accommodation' && (
-          <div className="p-3 rounded-2xl bg-subtle/70 border border-border space-y-2">
-            <div className="text-xs font-bold">🏨 Stay Reference (optional)</div>
+        <Accordion open={category === 'accommodation'}>
+          <div className="p-3.5 rounded-2xl bg-subtle/70 border border-border space-y-2.5">
+            <div className="text-xs font-extrabold">Stay Details</div>
             <div className="grid grid-cols-3 gap-2">
-              <input
-                type="text"
-                placeholder="City"
-                value={stayCity}
-                onChange={(e) => setStayCity(e.target.value)}
-                className="h-9 px-2.5 rounded-lg bg-surface text-xs outline-none"
-              />
-              <input
-                type="number"
-                min={1}
-                placeholder="Nights"
-                value={stayNights}
-                onChange={(e) => setStayNights(Number(e.target.value) || 1)}
-                className="h-9 px-2.5 rounded-lg bg-surface text-xs font-money outline-none"
-              />
-              <input
-                type="number"
-                min={1}
-                placeholder="Guests"
-                value={stayGuests}
-                onChange={(e) => setStayGuests(Number(e.target.value) || 1)}
-                className="h-9 px-2.5 rounded-lg bg-surface text-xs font-money outline-none"
-              />
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-muted-foreground block">City</label>
+                <input
+                  type="text"
+                  required={category === 'accommodation'}
+                  placeholder="City"
+                  value={stayCity}
+                  onChange={(e) => {
+                    setStayCity(e.target.value);
+                    setStayCityTouched(true);
+                  }}
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-semibold outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-muted-foreground block">Nights</label>
+                <input
+                  type="number"
+                  required={category === 'accommodation'}
+                  min={1}
+                  value={stayNights}
+                  onChange={(e) => setStayNights(Number(e.target.value) || 1)}
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-money font-bold outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-muted-foreground block">Pax</label>
+                <input
+                  type="number"
+                  required={category === 'accommodation'}
+                  min={1}
+                  value={stayGuests}
+                  onChange={(e) => setStayGuests(Number(e.target.value) || 1)}
+                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-money font-bold outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
             </div>
           </div>
-        )}
+        </Accordion>
 
-        {/* Optional note & rate override */}
+        {/* Note & Rate Override */}
         <div className="grid grid-cols-2 gap-2">
           <input
             type="text"
-            placeholder="Note (optional)"
+            placeholder="Note"
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            className="h-10 px-3 rounded-xl bg-subtle text-xs outline-none focus:ring-2 focus:ring-primary"
+            className="h-10 px-3.5 rounded-2xl bg-subtle text-xs outline-none focus:ring-2 focus:ring-primary"
           />
           <input
             type="text"
             inputMode="decimal"
-            placeholder="Rate override (1 SGD = X)"
+            placeholder="Rate override"
             value={rateOverride}
             onChange={(e) => setRateOverride(e.target.value)}
-            className="h-10 px-3 rounded-xl bg-subtle text-xs font-money outline-none focus:ring-2 focus:ring-primary"
+            className="h-10 px-3.5 rounded-2xl bg-subtle text-xs font-money outline-none focus:ring-2 focus:ring-primary"
           />
         </div>
 
         {/* Live Two-Ledger Impact Preview */}
         {parsedTotal !== null && parsedShare !== null && (
-          <div className="rounded-2xl bg-subtle p-3 space-y-1 text-xs font-money">
-            <div className="font-sans font-bold text-[11px] uppercase tracking-wider text-muted-foreground mb-1">
-              Live Ledger Impact
+          <div className="rounded-2xl bg-subtle p-3.5 space-y-1.5 text-xs font-money">
+            <div className="font-sans font-bold text-xs text-muted-foreground mb-1">
+              Ledger impact
             </div>
             <div className="flex justify-between gap-2">
               <span className="font-sans text-muted-foreground">
@@ -663,9 +758,7 @@ export function ExpenseForm({
                   : 'Wallet'}
               </span>
               <span className="font-bold">
-                {paidBy === 'me'
-                  ? `−${formatMoney(parsedTotal, currency)}`
-                  : 'No change'}
+                {paidBy === 'me' ? `−${formatMoney(parsedTotal, currency)}` : 'No change'}
               </span>
             </div>
             <div className="flex justify-between gap-2">
@@ -705,6 +798,7 @@ export function ExpenseForm({
             <Button
               variant="danger"
               size="lg"
+              aria-label="Delete expense"
               onClick={() => setConfirmDelete(true)}
               className="px-4"
             >
