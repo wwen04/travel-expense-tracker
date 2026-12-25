@@ -5,7 +5,13 @@ import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { EASE_OUT_EXPO, SlidingSegmented, staggerDelay } from '@/components/ui/MotionPrimitives';
 import { useBoardTrips, type BoardTripItem } from '@/db';
-import { deriveTripStatus, formatSGD, type TripStatus } from '@/domain';
+import {
+  comparePastTrips,
+  comparePlannedTrips,
+  deriveTripStatus,
+  formatSGD,
+  type TripStatus,
+} from '@/domain';
 import { BackupReminder } from '@/features/backup/BackupReminder';
 import { TripEditorSheet } from '@/features/trip/TripEditorSheet';
 import {
@@ -314,6 +320,10 @@ export function BoardPage() {
       else if (status === 'planned') upcoming.push({ item, status });
       else past.push({ item, status });
     }
+
+    ongoing.sort((a, b) => comparePlannedTrips(a.item.trip, b.item.trip));
+    upcoming.sort((a, b) => comparePlannedTrips(a.item.trip, b.item.trip));
+    past.sort((a, b) => comparePastTrips(a.item.trip, b.item.trip));
 
     return {
       ongoing,
