@@ -12,7 +12,7 @@ import { AnimatePresence, m, type PanInfo } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { CategoryBadge, type BadgeKind } from '@/components/ui/CategoryBadge';
-import { EASE_OUT_EXPO, staggerDelay } from '@/components/ui/MotionPrimitives';
+import { EASE_OUT_EXPO } from '@/components/ui/MotionPrimitives';
 import {
   formatMoney,
   formatSGD,
@@ -27,11 +27,13 @@ import {
 } from '@/domain';
 import type { QuickAddTarget } from '@/features/forms/QuickAddSheet';
 import { formatShortDate } from '@/lib/dates';
+import { getWalletFinish, type TripPalette } from '@/lib/palettes';
 
 interface WalletsTabProps {
   tripData: TripData;
   ledger: TripLedger;
   tripStatus: TripStatus;
+  palette: TripPalette;
   onOpenSheet: (target: QuickAddTarget) => void;
   onOpenEntries: () => void;
 }
@@ -45,6 +47,7 @@ export function WalletsTab({
   tripData,
   ledger,
   tripStatus,
+  palette,
   onOpenSheet,
   onOpenEntries,
 }: WalletsTabProps) {
@@ -71,7 +74,10 @@ export function WalletsTab({
     if (!activeWalletId) return [];
     const list: WalletActivityItem[] = [
       ...expenses
-        .filter((e) => e.paidBy === 'me' && e.payment?.method === 'wallet' && e.payment.walletId === activeWalletId)
+        .filter(
+          (e) =>
+            e.paidBy === 'me' && e.payment?.method === 'wallet' && e.payment.walletId === activeWalletId,
+        )
         .map((item) => ({ kind: 'expense' as const, date: item.date, createdAt: item.createdAt, item })),
       ...transfers
         .filter((t) => t.walletId === activeWalletId)
@@ -103,36 +109,42 @@ export function WalletsTab({
 
   if (ledger.wallets.length === 0 || !activeWalletState) {
     return (
-      <m.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3, ease: EASE_OUT_EXPO }}
-        className="meridian-card rounded-[28px] p-8 text-center space-y-4 mt-2"
-      >
+      <div className="meridian-card rounded-[26px] p-8 text-center space-y-4 mt-2 max-w-md mx-auto">
         <div className="w-14 h-14 rounded-[20px] bg-primary-soft text-primary flex items-center justify-center mx-auto">
           <WalletIcon className="w-7 h-7" />
         </div>
-        <div className="space-y-1">
-          <h2 className="text-base font-extrabold tracking-tight">No wallets yet</h2>
-          <p className="text-xs text-muted-foreground max-w-xs mx-auto leading-relaxed">
-            Create a cash pocket or multi-currency app wallet (Revolut, YouTrip, Wise) to track
-            balances, total buy-in, and recent wallet activity.
-          </p>
-        </div>
+        <h2 className="text-base font-extrabold tracking-tight">No wallets yet</h2>
         <Button size="md" onClick={() => onOpenSheet({ mode: 'new-wallet' })}>
           <Plus className="w-4 h-4" />
-          Create First Wallet
+          New wallet
         </Button>
-      </m.div>
+      </div>
     );
   }
 
   const ws = activeWalletState;
   const { wallet } = ws;
+  const finish = getWalletFinish(wallet, activeIndex);
+  const walletCount = ledger.wallets.length;
+  const peekCount = Math.min(2, Math.max(0, walletCount - 1));
+  const nextFinish1 =
+    peekCount >= 1
+      ? getWalletFinish(
+          ledger.wallets[(activeIndex + 1) % walletCount].wallet,
+          (activeIndex + 1) % walletCount,
+        )
+      : null;
+  const nextFinish2 =
+    peekCount >= 2
+      ? getWalletFinish(
+          ledger.wallets[(activeIndex + 2) % walletCount].wallet,
+          (activeIndex + 2) % walletCount,
+        )
+      : null;
 
   const balanceLabel =
     tripStatus === 'done'
-      ? 'Leftover (kept)'
+      ? 'Leftover kept'
       : ws.lastCheck
         ? `In hand · Checked ${formatShortDate(ws.lastCheck.date)}`
         : 'Expected on hand';
@@ -140,8 +152,8 @@ export function WalletsTab({
   const rateText = ws.effectiveRatePerSGD
     ? `1 SGD = ${ws.effectiveRatePerSGD.toFixed(ws.effectiveRatePerSGD.gte(100) ? 0 : 3)} ${wallet.currency}`
     : wallet.openingBalance > 0 && ws.netCostSGD.eq(0)
-      ? 'Carried over (SGD 0 cost)'
-      : 'No exchange logged yet';
+      ? 'Carried over (SGD 0)'
+      : 'No exchange yet';
 
   const buyInMeta =
     fundCountForActive > 0
@@ -149,21 +161,21 @@ export function WalletsTab({
       : rateText;
 
   return (
-    <div className="space-y-5">
-      {/* Compact Selector Pills (+ New) */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+    <div className="space-y-5 max-w-xl mx-auto">
+      {/* Selector Pills (+ New) */}
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar mask-fade-x pr-6 pb-0.5">
         {ledger.wallets.map((item, idx) => {
           const isSel = idx === activeIndex;
+          const itemFinish = getWalletFinish(item.wallet, idx);
           return (
             <button
               key={item.wallet.id}
               type="button"
               onClick={() => selectIndex(idx)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all active:scale-95 cursor-pointer ${
-                isSel
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'meridian-card text-muted-foreground hover:text-foreground'
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-[transform,color,background-color] active:scale-95 cursor-pointer ${
+                isSel ? 'text-white shadow-sm' : 'meridian-card text-muted-foreground hover:text-foreground'
               }`}
+              style={isSel ? { backgroundColor: itemFinish.edgeColor } : undefined}
             >
               {item.wallet.kind === 'cash' ? (
                 <Banknote className="w-3.5 h-3.5 shrink-0" />
@@ -177,138 +189,155 @@ export function WalletsTab({
         <button
           type="button"
           onClick={() => onOpenSheet({ mode: 'new-wallet' })}
-          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full bg-primary-soft text-primary text-xs font-bold whitespace-nowrap active:scale-95 transition-all cursor-pointer"
+          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full bg-subtle text-foreground text-xs font-bold whitespace-nowrap active:scale-95 transition-transform cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           New
         </button>
       </div>
 
-      {/* Centered Stacked Swipeable Wallet Card Deck */}
+      {/* Tactile Multi-Color Stacked Swipeable Wallet Deck */}
       <div className="space-y-3.5">
-        <div className="relative pt-3">
-          {/* Subtle stacked cards peeking behind when > 1 wallet */}
-          {ledger.wallets.length > 1 && (
+        <div className={`relative ${peekCount === 2 ? 'pt-3.5' : peekCount === 1 ? 'pt-2' : ''}`}>
+          {peekCount === 2 && nextFinish2 && nextFinish1 && (
             <>
               <div
                 aria-hidden="true"
-                className="absolute top-0 left-7 right-7 h-10 rounded-[24px] bg-subtle border border-border opacity-60"
+                className="absolute top-0 left-7 right-7 h-10 rounded-[22px] opacity-60"
+                style={{ backgroundColor: nextFinish2.edgeColor }}
               />
               <div
                 aria-hidden="true"
-                className="absolute top-1.5 left-3.5 right-3.5 h-10 rounded-[26px] meridian-card opacity-85"
+                className="absolute top-1.5 left-3.5 right-3.5 h-10 rounded-[24px] opacity-85"
+                style={{ backgroundColor: nextFinish1.edgeColor }}
               />
             </>
           )}
+          {peekCount === 1 && nextFinish1 && (
+            <div
+              aria-hidden="true"
+              className="absolute top-0 left-3.5 right-3.5 h-10 rounded-[24px] opacity-85"
+              style={{ backgroundColor: nextFinish1.edgeColor }}
+            />
+          )}
 
-          <AnimatePresence mode="wait" initial={false}>
+          <AnimatePresence mode="popLayout" initial={false}>
             <m.div
               key={wallet.id}
-              initial={{ opacity: 0, x: swipeDir * 22, scale: 0.985 }}
+              initial={{ opacity: 0, x: swipeDir * 20, scale: 0.985 }}
               animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: swipeDir * -22, scale: 0.985 }}
-              transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
+              exit={{ opacity: 0, x: swipeDir * -20, scale: 0.985 }}
+              transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
               drag={ledger.wallets.length > 1 ? 'x' : false}
               dragDirectionLock
               dragConstraints={{ left: 0, right: 0 }}
               dragElastic={0.18}
               onDragEnd={handleSwipeEnd}
-              className="relative rounded-[28px] p-5 text-center space-y-3.5 select-none touch-pan-y"
-              style={{
-                background:
-                  wallet.kind === 'cash' ? 'var(--wallet-cash)' : 'var(--wallet-app)',
-                border: '1px solid var(--border)',
-                boxShadow: 'var(--shadow-card)',
-              }}
+              className="relative rounded-[26px] p-5 text-center text-white select-none touch-pan-y shadow-xl overflow-hidden"
+              style={{ background: finish.bg }}
             >
-              {/* Card Top Row */}
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface border border-border text-[11px] font-bold">
-                  {wallet.kind === 'cash' ? (
-                    <Banknote className="w-3.5 h-3.5 text-primary" />
-                  ) : (
-                    <Smartphone className="w-3.5 h-3.5 text-primary" />
-                  )}
-                  <span>
-                    {wallet.currency} · {wallet.kind === 'cash' ? 'Cash' : 'App'}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onOpenSheet({ mode: 'edit-wallet', wallet })}
-                  aria-label={`Edit ${wallet.name}`}
-                  className="w-8 h-8 rounded-full bg-surface border border-border text-muted-foreground hover:text-foreground active:scale-95 transition-all flex items-center justify-center cursor-pointer"
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              <div
+                aria-hidden="true"
+                className="guilloche-pattern absolute inset-0 pointer-events-none"
+              />
 
-              {/* Hero Centered Balance & Total Buy-In */}
-              <div className="py-1.5 space-y-1.5">
-                <div className="text-[11px] font-semibold text-muted-foreground">
-                  {balanceLabel}
-                </div>
-                <div className="font-amount text-[38px] leading-none font-extrabold tracking-tight">
-                  {formatMoney(ws.remainingLocal, wallet.currency, { showCode: false })}
-                </div>
-                <div className="pt-1 flex flex-wrap items-center justify-center gap-2 text-xs">
-                  <span className="font-money font-bold">
-                    Buy-in {formatSGD(ws.fundedSGD)}
-                  </span>
-                  {ws.unloggedLocal !== 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-warn-soft text-warn text-[10px] font-bold font-money">
-                      {formatMoney(ws.unloggedLocal, wallet.currency, {
-                        showCode: false,
-                        compact: true,
-                      })}{' '}
-                      unlogged
+              <div className="relative z-10 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold"
+                    style={{ background: 'rgba(255, 255, 255, 0.16)', backdropFilter: 'blur(8px)' }}
+                  >
+                    {wallet.kind === 'cash' ? (
+                      <Banknote className="w-3.5 h-3.5" />
+                    ) : (
+                      <Smartphone className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {wallet.currency} · {wallet.kind === 'cash' ? 'Cash' : 'App'}
                     </span>
-                  )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenSheet({ mode: 'edit-wallet', wallet })}
+                    aria-label={`Edit ${wallet.name}`}
+                    className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 transition-[transform,background-color] flex items-center justify-center cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-              </div>
 
-              {/* Rate, Opening & Convert-back Footer */}
-              <div className="pt-3 border-t border-border space-y-1 text-[11px] font-money text-muted-foreground">
-                <div>{buyInMeta}</div>
-                {(wallet.openingBalance > 0 || ws.convertedBackSGD.gt(0) || (tripStatus === 'done' && !ws.leftoverSGD.eq(0))) && (
-                  <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5">
-                    {wallet.openingBalance > 0 && (
-                      <span>
-                        Opening:{' '}
-                        {formatMoney(wallet.openingBalance, wallet.currency, { compact: true })}
+                <div className="py-1.5 space-y-1.5">
+                  <div className="text-xs font-medium text-white/75">{balanceLabel}</div>
+                  <div className="font-amount text-[38px] leading-none font-extrabold tracking-tight">
+                    {formatMoney(ws.remainingLocal, wallet.currency, { showCode: false })}
+                  </div>
+                  <div className="pt-1 flex flex-wrap items-center justify-center gap-2 text-xs">
+                    <span className="font-amount font-bold text-white/90">
+                      Buy-in {formatSGD(ws.fundedSGD)}
+                    </span>
+                    {ws.unloggedLocal !== 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-400/25 text-amber-100 text-[11px] font-bold font-amount">
+                        {formatMoney(ws.unloggedLocal, wallet.currency, {
+                          showCode: false,
+                          compact: true,
+                        })}{' '}
+                        unlogged
                       </span>
-                    )}
-                    {ws.convertedBackSGD.gt(0) && (
-                      <span className="font-semibold text-owed">
-                        Converted back −{formatSGD(ws.convertedBackSGD)}
-                      </span>
-                    )}
-                    {tripStatus === 'done' && !ws.leftoverSGD.eq(0) && (
-                      <span>≈ {formatSGD(ws.leftoverSGD)}</span>
                     )}
                   </div>
-                )}
+                </div>
+
+                <div className="pt-3 border-t border-white/20 space-y-1 text-xs font-amount text-white/80">
+                  <div>{buyInMeta}</div>
+                  {(wallet.openingBalance > 0 ||
+                    ws.convertedBackSGD.gt(0) ||
+                    (tripStatus === 'done' && !ws.leftoverSGD.eq(0))) && (
+                    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5">
+                      {wallet.openingBalance > 0 && (
+                        <span>
+                          Opening:{' '}
+                          {formatMoney(wallet.openingBalance, wallet.currency, { compact: true })}
+                        </span>
+                      )}
+                      {ws.convertedBackSGD.gt(0) && (
+                        <span className="font-semibold text-emerald-200">
+                          Converted back −{formatSGD(ws.convertedBackSGD)}
+                        </span>
+                      )}
+                      {tripStatus === 'done' && !ws.leftoverSGD.eq(0) && (
+                        <span>≈ {formatSGD(ws.leftoverSGD)}</span>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             </m.div>
           </AnimatePresence>
         </div>
 
-        {/* View-Only Pagination Dots */}
+        {/* Interactive Pagination Dots */}
         {ledger.wallets.length > 1 && (
-          <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
-            {ledger.wallets.map((item, idx) => (
-              <span
-                key={item.wallet.id}
-                className={`h-1.5 rounded-full transition-all duration-300 ${
-                  idx === activeIndex ? 'w-5 bg-primary' : 'w-1.5 bg-subtle'
-                }`}
-              />
-            ))}
+          <div className="flex items-center justify-center gap-1.5">
+            {ledger.wallets.map((item, idx) => {
+              const dotFinish = getWalletFinish(item.wallet, idx);
+              return (
+                <button
+                  key={item.wallet.id}
+                  type="button"
+                  onClick={() => selectIndex(idx)}
+                  aria-label={`Show ${item.wallet.name}`}
+                  className={`h-1.5 rounded-full transition-[width,background-color] duration-200 cursor-pointer ${
+                    idx === activeIndex ? 'w-6' : 'w-1.5 bg-subtle'
+                  }`}
+                  style={idx === activeIndex ? { backgroundColor: dotFinish.edgeColor } : undefined}
+                />
+              );
+            })}
           </div>
         )}
 
         {/* 3 Centered Circular Wallet Actions */}
-        <div className="flex items-center justify-center gap-7 pt-1">
+        <div className="flex items-center justify-center gap-8 pt-1">
           <button
             type="button"
             onClick={() =>
@@ -321,10 +350,13 @@ export function WalletsTab({
             }
             className="flex flex-col items-center gap-1.5 active:scale-95 transition-transform cursor-pointer"
           >
-            <span className="w-12 h-12 rounded-full bg-primary text-primary-foreground shadow-md flex items-center justify-center">
+            <span
+              className="w-12 h-12 rounded-full text-white shadow-md flex items-center justify-center"
+              style={{ backgroundColor: finish.edgeColor }}
+            >
               <ArrowDown className="w-5 h-5" />
             </span>
-            <span className="text-[11px] font-bold">Top up</span>
+            <span className="text-xs font-bold">Top up</span>
           </button>
 
           <button
@@ -335,7 +367,7 @@ export function WalletsTab({
             <span className="w-12 h-12 rounded-full meridian-card flex items-center justify-center text-foreground">
               <Scale className="w-[18px] h-[18px]" />
             </span>
-            <span className="text-[11px] font-bold text-muted-foreground">Count cash</span>
+            <span className="text-xs font-semibold text-muted-foreground">Count cash</span>
           </button>
 
           <button
@@ -353,32 +385,32 @@ export function WalletsTab({
             <span className="w-12 h-12 rounded-full meridian-card flex items-center justify-center text-foreground">
               <ArrowUp className="w-5 h-5" />
             </span>
-            <span className="text-[11px] font-bold text-muted-foreground">Convert back</span>
+            <span className="text-xs font-semibold text-muted-foreground">Convert back</span>
           </button>
         </div>
       </div>
 
-      {/* Recent Transactions Under Selected Wallet */}
-      <section className="space-y-2.5 pt-1">
+      {/* Single-Surface Hairline-Divided Recent Activity */}
+      <section className="space-y-2 pt-1">
         <div className="flex items-center justify-between px-1">
-          <h3 className="text-xs font-extrabold tracking-tight">Recent in {wallet.name}</h3>
+          <h3 className="text-xs font-bold text-muted-foreground">Recent in {wallet.name}</h3>
           <button
             type="button"
             onClick={onOpenEntries}
-            className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
+            className="text-xs font-bold hover:underline cursor-pointer"
+            style={{ color: palette.accent }}
           >
-            See all →
+            See all
           </button>
         </div>
 
         {recentActivity.length === 0 ? (
           <div className="meridian-card rounded-[22px] p-5 text-center text-xs text-muted-foreground">
-            No transactions recorded in {wallet.name} yet. Tap <strong>Top up</strong> or the{' '}
-            <strong>+</strong> button to log one.
+            No transactions in {wallet.name} yet
           </div>
         ) : (
-          <div className="space-y-2">
-            {recentActivity.map((entry, idx) => {
+          <div className="meridian-card rounded-[22px] divide-y divide-border overflow-hidden">
+            {recentActivity.map((entry) => {
               if (entry.kind === 'expense') {
                 const e = entry.item;
                 const val = ledger.expenseValuations[e.id];
@@ -386,20 +418,17 @@ export function WalletsTab({
                 const owedMinor = totalPaid - e.share;
 
                 return (
-                  <m.button
+                  <button
                     key={`w-exp-${e.id}`}
                     type="button"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.26, delay: staggerDelay(idx), ease: EASE_OUT_EXPO }}
                     onClick={() => onOpenSheet({ mode: 'edit-expense', expense: e })}
-                    className="w-full text-left meridian-card rounded-[20px] p-3 flex items-center justify-between gap-2.5 active:scale-[0.985] transition-transform cursor-pointer"
+                    className="w-full text-left px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-subtle/40 active:scale-[0.99] transition-[transform,background-color] cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <CategoryBadge kind={e.category} size="sm" />
                       <div className="min-w-0">
-                        <div className="text-xs font-extrabold truncate">{e.description}</div>
-                        <div className="text-[11px] text-muted-foreground truncate">
+                        <div className="text-xs font-bold truncate">{e.description}</div>
+                        <div className="text-xs text-muted-foreground truncate">
                           {formatShortDate(e.date)}
                           {owedMinor > 0
                             ? ` · Share ${formatMoney(e.share, e.currency, { compact: true })}`
@@ -408,20 +437,21 @@ export function WalletsTab({
                       </div>
                     </div>
                     <div className="text-right font-amount shrink-0">
-                      <div className="text-xs font-extrabold">
+                      <div className="text-xs font-bold">
                         −{formatMoney(totalPaid, e.currency, { showCode: false })}
                       </div>
-                      <div className="text-[11px] text-muted-foreground">
+                      <div className="text-xs text-muted-foreground">
                         {owedMinor > 0 ? (
-                          <span className="text-owed font-bold">
-                            Owed +{formatMoney(owedMinor, e.currency, { showCode: false, compact: true })}
+                          <span className="text-owed font-semibold">
+                            Owed +
+                            {formatMoney(owedMinor, e.currency, { showCode: false, compact: true })}
                           </span>
                         ) : val ? (
                           formatSGD(val.shareSGD)
                         ) : null}
                       </div>
                     </div>
-                  </m.button>
+                  </button>
                 );
               }
 
@@ -432,22 +462,19 @@ export function WalletsTab({
                 const badgeKind: BadgeKind = isFund ? 'exchange' : 'convertBack';
 
                 return (
-                  <m.button
+                  <button
                     key={`w-tr-${t.id}`}
                     type="button"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.26, delay: staggerDelay(idx), ease: EASE_OUT_EXPO }}
                     onClick={() => onOpenSheet({ mode: 'edit-transfer', transfer: t })}
-                    className="w-full text-left meridian-card rounded-[20px] p-3 flex items-center justify-between gap-2.5 active:scale-[0.985] transition-transform cursor-pointer"
+                    className="w-full text-left px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-subtle/40 active:scale-[0.99] transition-[transform,background-color] cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <CategoryBadge kind={badgeKind} size="sm" />
                       <div className="min-w-0">
-                        <div className="text-xs font-extrabold truncate">
-                          {isFund ? 'Wallet Exchange' : 'Convert Back'}
+                        <div className="text-xs font-bold truncate">
+                          {isFund ? 'Exchange' : 'Convert back'}
                         </div>
-                        <div className="text-[11px] text-muted-foreground truncate">
+                        <div className="text-xs text-muted-foreground truncate">
                           {formatShortDate(t.date)} ·{' '}
                           {isFund
                             ? `${formatMoney(t.homeAmount, t.homeCurrency)} → ${wallet.name}`
@@ -456,48 +483,45 @@ export function WalletsTab({
                       </div>
                     </div>
                     <div className="text-right font-amount shrink-0">
-                      <div className={`text-xs font-extrabold ${isFund ? '' : 'text-owed'}`}>
+                      <div className={`text-xs font-bold ${isFund ? '' : 'text-owed'}`}>
                         {isFund ? '+' : '−'}
                         {formatMoney(t.localAmount, wallet.currency, { showCode: false })}
                       </div>
                       {!sgd.missingRate && (
-                        <div className="text-[11px] text-muted-foreground">
+                        <div className="text-xs text-muted-foreground">
                           {isFund ? '+' : '−'}
                           {formatSGD(sgd.sgd)}
                         </div>
                       )}
                     </div>
-                  </m.button>
+                  </button>
                 );
               }
 
               const c = entry.item;
               return (
-                <m.button
+                <button
                   key={`w-bc-${c.id}`}
                   type="button"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.26, delay: staggerDelay(idx), ease: EASE_OUT_EXPO }}
                   onClick={() => onOpenSheet({ mode: 'edit-check', check: c })}
-                  className="w-full text-left meridian-card rounded-[20px] p-3 flex items-center justify-between gap-2.5 active:scale-[0.985] transition-transform cursor-pointer"
+                  className="w-full text-left px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-subtle/40 active:scale-[0.99] transition-[transform,background-color] cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <CategoryBadge kind="check" size="sm" />
                     <div className="min-w-0">
-                      <div className="text-xs font-extrabold truncate">Balance Check</div>
-                      <div className="text-[11px] text-muted-foreground truncate">
-                        {formatShortDate(c.date)} · Counted in hand
+                      <div className="text-xs font-bold truncate">Balance check</div>
+                      <div className="text-xs text-muted-foreground truncate">
+                        {formatShortDate(c.date)} · Counted
                       </div>
                     </div>
                   </div>
                   <div className="text-right font-amount shrink-0">
-                    <div className="text-xs font-extrabold">
+                    <div className="text-xs font-bold">
                       {formatMoney(c.counted, wallet.currency, { showCode: false })}
                     </div>
-                    <div className="text-[11px] text-muted-foreground">{wallet.currency}</div>
+                    <div className="text-xs text-muted-foreground">{wallet.currency}</div>
                   </div>
-                </m.button>
+                </button>
               );
             })}
           </div>

@@ -102,12 +102,6 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
   return (
     <>
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          {hasExistingSettlement
-            ? 'This trip is already settled. Update the total settlement below if your final payback changed.'
-            : 'Record the total net Splitwise payback in SGD or MYR. Edit the prefilled estimate to match what you actually transferred.'}
-        </p>
-
         {/* Net Group Reference */}
         {hasExistingSettlement ? (
           <div className="p-3.5 rounded-2xl bg-owed-soft text-owed text-xs flex items-center gap-2.5">
@@ -162,24 +156,24 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
           <button
             type="button"
             onClick={() => setDirection('received')}
-            className={`py-2 rounded-xl transition-all cursor-pointer ${
+            className={`py-2 rounded-xl transition-[color,background-color] cursor-pointer ${
               direction === 'received'
                 ? 'bg-owed-soft text-owed shadow-xs'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            ↓ Received (PayNow)
+            ↓ Received
           </button>
           <button
             type="button"
             onClick={() => setDirection('paid')}
-            className={`py-2 rounded-xl transition-all cursor-pointer ${
+            className={`py-2 rounded-xl transition-[color,background-color] cursor-pointer ${
               direction === 'paid'
                 ? 'bg-owe-soft text-owe shadow-xs'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            ↑ Paid to Friends
+            ↑ Paid
           </button>
         </div>
 
@@ -187,9 +181,9 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
         <div className="rounded-[24px] bg-subtle/70 border border-border px-4 py-4 text-center space-y-2">
           <label
             htmlFor="settlement-hero-amount"
-            className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
+            className="block text-xs font-semibold text-muted-foreground"
           >
-            Settlement Amount
+            Settlement amount
           </label>
           <div className="flex items-center justify-center gap-2">
             <input
@@ -210,7 +204,7 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
                   onClick={() => setCurrency(c)}
                   className={`px-2 py-1 rounded-lg cursor-pointer transition-colors ${
                     currency === c
-                      ? 'bg-primary text-primary-foreground'
+                      ? 'bg-trip-gradient'
                       : 'text-muted-foreground'
                   }`}
                 >
@@ -234,7 +228,7 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
           </div>
           <div className="space-y-1">
             <label className="text-xs font-bold text-muted-foreground">
-              {currency === 'MYR' ? 'MYR Rate (opt.)' : 'Note (opt.)'}
+              {currency === 'MYR' ? 'MYR rate' : 'Note'}
             </label>
             {currency === 'MYR' ? (
               <input
@@ -248,7 +242,7 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
             ) : (
               <input
                 type="text"
-                placeholder="e.g. Splitwise PayNow"
+                placeholder="Note"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 className="w-full h-10 px-3 rounded-2xl bg-subtle text-xs outline-none"
@@ -260,7 +254,7 @@ export function SettlementForm({ tripData, ledger, existing, onDone }: Settlemen
         {currency === 'MYR' && (
           <input
             type="text"
-            placeholder="Note (optional)"
+            placeholder="Note"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             className="w-full h-10 px-3.5 rounded-2xl bg-subtle text-xs outline-none"

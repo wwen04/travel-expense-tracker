@@ -142,11 +142,6 @@ export function BalanceCheckForm({
   return (
     <>
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          Count what&apos;s left in your pocket or app. Any gap between expected and counted becomes{' '}
-          <strong className="text-foreground">Unlogged Cash</strong>.
-        </p>
-
         {/* Wallet Chips + Date */}
         <div className="space-y-2">
           <div className="flex flex-wrap gap-1.5">
@@ -157,9 +152,9 @@ export function BalanceCheckForm({
                   key={w.id}
                   type="button"
                   onClick={() => setWalletId(w.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold transition-all active:scale-95 cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold transition-[transform,color,background-color] active:scale-95 cursor-pointer ${
                     selected
-                      ? 'bg-primary text-primary-foreground shadow-xs'
+                      ? 'bg-trip-gradient shadow-xs'
                       : 'bg-subtle text-muted-foreground hover:text-foreground'
                   }`}
                 >
@@ -191,9 +186,9 @@ export function BalanceCheckForm({
             <div className="rounded-[24px] bg-subtle/70 border border-border px-4 py-4 text-center space-y-2">
               <label
                 htmlFor="balance-check-counted"
-                className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
+                className="block text-xs font-semibold text-muted-foreground"
               >
-                Counted in Hand ({selectedWallet.currency})
+                Counted in {selectedWallet.name}
               </label>
               <div className="flex items-center justify-center gap-2">
                 <input

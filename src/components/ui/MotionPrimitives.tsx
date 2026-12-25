@@ -1,5 +1,5 @@
 import { AnimatePresence, m } from 'motion/react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -62,6 +62,7 @@ interface SlidingSegmentedProps<T extends string> {
   onChange: (next: T) => void;
   className?: string;
   pillClassName?: string;
+  pillStyle?: CSSProperties;
   buttonClassName?: string;
   activeTextClassName?: string;
 }
@@ -73,6 +74,7 @@ export function SlidingSegmented<T extends string>({
   onChange,
   className,
   pillClassName,
+  pillStyle,
   buttonClassName,
   activeTextClassName,
 }: SlidingSegmentedProps<T>) {
@@ -104,6 +106,7 @@ export function SlidingSegmented<T extends string>({
                   'absolute inset-0 rounded-[14px] bg-surface shadow-sm',
                   pillClassName,
                 )}
+                style={pillStyle}
               />
             )}
             <span className="relative z-10 inline-flex items-center gap-1.5 truncate">

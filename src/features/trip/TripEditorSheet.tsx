@@ -14,6 +14,7 @@ import {
   type DecimalString,
   type Trip,
 } from '@/domain';
+import { getTripPalette, TRIP_PALETTES } from '@/lib/palettes';
 
 const EMOJI_CHOICES = [
   '✈️',
@@ -51,6 +52,7 @@ export function TripEditorSheet({
   const { showToast } = useToast();
 
   const [emoji, setEmoji] = useState('✈️');
+  const [themeId, setThemeId] = useState<string>('');
   const [name, setName] = useState('');
   const [places, setPlaces] = useState<string[]>([]);
   const [placeDraft, setPlaceDraft] = useState('');
@@ -69,6 +71,7 @@ export function TripEditorSheet({
     if (!open) return;
     if (trip) {
       setEmoji(trip.emoji ?? '✈️');
+      setThemeId(trip.themeId ?? getTripPalette(trip).id);
       setName(trip.name);
       setPlaces(trip.places ?? []);
       setPlaceDraft('');
@@ -86,6 +89,7 @@ export function TripEditorSheet({
       setNotes(trip.notes ?? '');
     } else {
       setEmoji('✈️');
+      setThemeId(TRIP_PALETTES[0].id);
       setName('');
       setPlaces([]);
       setPlaceDraft('');
@@ -168,6 +172,7 @@ export function TripEditorSheet({
       createdAt: trip?.createdAt,
       name: trimmedName,
       emoji,
+      themeId: themeId || undefined,
       places: finalPlaces.length > 0 ? finalPlaces : undefined,
       startDate: startDate || undefined,
       endDate: endDate || undefined,
@@ -197,8 +202,33 @@ export function TripEditorSheet({
 
   return (
     <>
-      <BottomSheet open={open} onClose={onClose} title={trip ? 'Edit Trip' : 'New Trip'}>
+      <BottomSheet open={open} onClose={onClose} title={trip ? 'Edit trip' : 'New trip'}>
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+          {/* Palette Color Swatches */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-muted-foreground">Color</label>
+            <div className="grid grid-cols-6 gap-2">
+              {TRIP_PALETTES.map((p) => {
+                const selected = themeId === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setThemeId(p.id)}
+                    aria-label={p.name}
+                    title={p.name}
+                    className={`h-9 rounded-xl cursor-pointer transition-[transform,opacity] active:scale-95 ${
+                      selected
+                        ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background'
+                        : 'opacity-75 hover:opacity-100'
+                    }`}
+                    style={{ background: p.badgeBg }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+
           {/* Emoji selector */}
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-muted-foreground">Icon</label>
@@ -208,7 +238,7 @@ export function TripEditorSheet({
                   key={em}
                   type="button"
                   onClick={() => setEmoji(em)}
-                  className={`w-9 h-9 rounded-xl text-lg flex items-center justify-center cursor-pointer transition-all ${
+                  className={`w-9 h-9 rounded-xl text-lg flex items-center justify-center cursor-pointer transition-[transform,opacity] ${
                     emoji === em
                       ? 'bg-primary-soft ring-2 ring-primary scale-105'
                       : 'bg-subtle hover:opacity-80'
@@ -222,22 +252,20 @@ export function TripEditorSheet({
 
           {/* Trip Name */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-muted-foreground">Trip Name</label>
+            <label className="text-xs font-bold text-muted-foreground">Trip name</label>
             <input
               type="text"
               required
-              placeholder="e.g. Yunnan Roadtrip, Vietnam 2026, Guangzhou"
+              placeholder="Trip name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="w-full h-11 px-3.5 rounded-2xl bg-subtle text-sm font-semibold outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
 
-          {/* Optional Places / Route */}
+          {/* Places / Route */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-muted-foreground">
-              Places / Route <span className="font-normal">(optional)</span>
-            </label>
+            <label className="text-xs font-bold text-muted-foreground">Places</label>
             {places.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 pb-1">
                 {places.map((p, idx) => (
@@ -262,7 +290,7 @@ export function TripEditorSheet({
             <div className="flex gap-2">
               <input
                 type="text"
-                placeholder="e.g. Kunming, Dali, Lijiang or Guangzhou"
+                placeholder="City or route"
                 value={placeDraft}
                 onChange={(e) => setPlaceDraft(e.target.value)}
                 onKeyDown={(e) => {
@@ -282,9 +310,7 @@ export function TripEditorSheet({
           {/* Dates */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-muted-foreground">
-                Start Date <span className="font-normal">(opt.)</span>
-              </label>
+              <label className="text-xs font-bold text-muted-foreground">Start date</label>
               <input
                 type="date"
                 value={startDate}
@@ -293,9 +319,7 @@ export function TripEditorSheet({
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-muted-foreground">
-                End Date <span className="font-normal">(opt.)</span>
-              </label>
+              <label className="text-xs font-bold text-muted-foreground">End date</label>
               <input
                 type="date"
                 value={endDate}
@@ -308,9 +332,7 @@ export function TripEditorSheet({
           {/* Unit Size & Default Currency */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-muted-foreground">
-                Our Unit Size (pax)
-              </label>
+              <label className="text-xs font-bold text-muted-foreground">Unit size (pax)</label>
               <div className="h-11 px-2 rounded-2xl bg-subtle flex items-center justify-between">
                 <button
                   type="button"
@@ -355,17 +377,12 @@ export function TripEditorSheet({
           {/* Group trip animated switch + default group size */}
           <div className="rounded-2xl bg-subtle p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-xs font-extrabold">Group Trip (with Splitwise)</div>
-                <div className="text-[11px] text-muted-foreground">
-                  Enables split helper, I owe / I am owed, and SGD settlement.
-                </div>
-              </div>
+              <div className="text-xs font-bold">Group trip</div>
               <button
                 type="button"
                 role="switch"
                 aria-checked={isGroupTrip}
-                aria-label="Group Trip (with Splitwise)"
+                aria-label="Group trip"
                 onClick={() => setIsGroupTrip((v) => !v)}
                 className={`relative w-12 h-7 rounded-full p-1 transition-colors shrink-0 cursor-pointer flex items-center ${
                   isGroupTrip ? 'bg-primary justify-end' : 'bg-surface border border-border justify-start'
@@ -383,12 +400,7 @@ export function TripEditorSheet({
 
             <Accordion open={isGroupTrip}>
               <div className="pt-2.5 border-t border-border flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-xs font-bold">Default Group Size</div>
-                  <div className="text-[11px] text-muted-foreground">
-                    Prefills N people when fronting for friends
-                  </div>
-                </div>
+                <div className="text-xs font-bold">Default group size</div>
                 <div className="h-9 px-1.5 rounded-xl bg-surface border border-border flex items-center gap-2 shrink-0">
                   <button
                     type="button"
@@ -474,12 +486,10 @@ export function TripEditorSheet({
 
           {/* Notes */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-muted-foreground">
-              Notes <span className="font-normal">(optional)</span>
-            </label>
+            <label className="text-xs font-bold text-muted-foreground">Notes</label>
             <textarea
               rows={2}
-              placeholder="Flight refs, travel companions, etc."
+              placeholder="Notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               className="w-full p-3.5 rounded-2xl bg-subtle text-xs outline-none focus:ring-2 focus:ring-primary resize-none"

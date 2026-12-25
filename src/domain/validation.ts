@@ -39,6 +39,7 @@ export const tripSchema = z.object({
   id: z.string().min(1),
   name: z.string().trim().min(1, 'Trip name is required'),
   emoji: z.string().optional(),
+  themeId: z.string().optional(),
   places: z.array(z.string().trim().min(1)).optional(),
   startDate: isoDateSchema.optional(),
   endDate: isoDateSchema.optional(),

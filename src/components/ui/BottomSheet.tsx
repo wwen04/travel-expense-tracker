@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { AnimatePresence, m, useDragControls, type PanInfo } from 'motion/react';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { SPRING_SHEET } from './MotionPrimitives';
 
@@ -11,6 +11,7 @@ interface BottomSheetProps {
   headerExtra?: ReactNode;
   children: ReactNode;
   className?: string;
+  panelStyle?: CSSProperties;
 }
 
 export function BottomSheet({
@@ -20,6 +21,7 @@ export function BottomSheet({
   headerExtra,
   children,
   className,
+  panelStyle,
 }: BottomSheetProps) {
   const dragControls = useDragControls();
 
@@ -76,6 +78,7 @@ export function BottomSheet({
               'w-full sm:max-w-lg bg-background text-foreground border-t sm:border border-border rounded-t-[32px] sm:rounded-[32px] shadow-2xl flex flex-col max-h-[92dvh] sm:max-h-[86dvh]',
               className,
             )}
+            style={panelStyle}
           >
             {/* Drag Handle + Header */}
             <div
@@ -94,7 +97,7 @@ export function BottomSheet({
                   type="button"
                   onClick={onClose}
                   aria-label="Close"
-                  className="w-8 h-8 rounded-full bg-subtle text-muted-foreground hover:text-foreground active:scale-95 transition-all flex items-center justify-center shrink-0 cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-subtle text-muted-foreground hover:text-foreground active:scale-95 transition-[transform,color,background-color] flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>

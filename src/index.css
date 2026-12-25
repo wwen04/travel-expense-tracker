@@ -2,50 +2,35 @@
 
 :root {
   color-scheme: light;
-  --bg: #f4f6fa;
+  --bg: #f5f7fa;
   --surface: #ffffff;
   --subtle: #eceff5;
   --border: rgba(15, 23, 42, 0.08);
-  --shadow-card: 0 10px 26px -8px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
-  --ink: #0f172a;
-  --muted: #64748b;
+  --shadow-card: 0 10px 26px -10px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
+  --ink: #111827;
+  --muted: #5b667a;
 
   --brand: #0e6ba8;
   --brand-hover: #0b578a;
   --brand-fg: #ffffff;
   --brand-soft: #e8f4fc;
 
-  --hero: linear-gradient(140deg, #0d253f 0%, #134e6f 54%, #0e7490 100%);
-  --hero-glow: radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.34), transparent 55%);
+  --new-card:
+    radial-gradient(circle at 92% 18%, rgba(14, 165, 233, 0.14), transparent 56%),
+    radial-gradient(circle at 12% 88%, rgba(249, 115, 22, 0.10), transparent 54%),
+    linear-gradient(135deg, #ffffff 0%, #f1f6fc 100%);
+  --new-card-border: rgba(14, 107, 168, 0.42);
 
-  --postcard-ongoing:
-    radial-gradient(circle at 85% 18%, rgba(56, 189, 248, 0.38), transparent 52%),
-    linear-gradient(145deg, #0b2540 0%, #124e6e 55%, #0e7490 100%);
-  --postcard-planned:
-    radial-gradient(circle at 80% 20%, rgba(99, 102, 241, 0.2), transparent 55%),
-    linear-gradient(145deg, #d9e5f7 0%, #e6eef9 52%, #dceaf5 100%);
-  --postcard-past:
-    radial-gradient(circle at 80% 20%, rgba(16, 185, 129, 0.16), transparent 55%),
-    linear-gradient(145deg, #e2eae8 0%, #edf2f4 100%);
-  --new-card: linear-gradient(135deg, #ffffff 0%, #e8f4fc 100%);
-
-  --wallet-cash:
-    radial-gradient(circle at 88% 12%, rgba(20, 184, 166, 0.2), transparent 52%),
-    linear-gradient(145deg, #ffffff 0%, #effaf9 100%);
-  --wallet-app:
-    radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.24), transparent 52%),
-    linear-gradient(145deg, #ffffff 0%, #ebf5ff 100%);
-
-  --spotlight-bg: #0f172a;
+  --spotlight-bg: #111827;
   --spotlight-fg: #f8fafc;
   --dock-bg: rgba(255, 255, 255, 0.92);
-  --dock-border: rgba(15, 23, 42, 0.08);
+  --dock-border: rgba(15, 23, 42, 0.09);
 
   --owed: #059669;
-  --owed-soft: #ecfdf5;
+  --owed-soft: #e6f9f0;
   --owe: #e11d48;
-  --owe-soft: #fff1f2;
-  --warn: #d97706;
+  --owe-soft: #ffeaf0;
+  --warn: #b45309;
   --warn-soft: #fef3c7;
   --planned: #4f46e5;
   --planned-soft: #eef2ff;
@@ -53,44 +38,29 @@
 
 .dark {
   color-scheme: dark;
-  --bg: #090d14;
-  --surface: #121926;
-  --subtle: #1b2436;
+  --bg: #0a0c10;
+  --surface: #131720;
+  --subtle: #1a202d;
   --border: rgba(255, 255, 255, 0.08);
-  --shadow-card: 0 12px 28px -8px rgba(0, 0, 0, 0.55);
-  --ink: #f1f5f9;
-  --muted: #94a3b8;
+  --shadow-card: 0 14px 32px -12px rgba(0, 0, 0, 0.62);
+  --ink: #f5f7fa;
+  --muted: #8e9bae;
 
   --brand: #38bdf8;
   --brand-hover: #0ea5e9;
   --brand-fg: #082f49;
   --brand-soft: rgba(56, 189, 248, 0.14);
 
-  --hero: linear-gradient(140deg, #081526 0%, #0f3554 55%, #134e6f 100%);
-  --hero-glow: radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.28), transparent 55%);
+  --new-card:
+    radial-gradient(circle at 90% 18%, rgba(56, 189, 248, 0.16), transparent 56%),
+    radial-gradient(circle at 12% 86%, rgba(249, 115, 22, 0.12), transparent 56%),
+    linear-gradient(135deg, #131720 0%, #172133 100%);
+  --new-card-border: rgba(148, 163, 184, 0.34);
 
-  --postcard-ongoing:
-    radial-gradient(circle at 85% 18%, rgba(56, 189, 248, 0.3), transparent 52%),
-    linear-gradient(145deg, #08192e 0%, #0e3b5a 55%, #125673 100%);
-  --postcard-planned:
-    radial-gradient(circle at 80% 20%, rgba(129, 140, 248, 0.24), transparent 55%),
-    linear-gradient(145deg, #161f34 0%, #1c2740 100%);
-  --postcard-past:
-    radial-gradient(circle at 80% 20%, rgba(52, 211, 153, 0.16), transparent 55%),
-    linear-gradient(145deg, #131d27 0%, #17232e 100%);
-  --new-card: linear-gradient(135deg, #121926 0%, #13283d 100%);
-
-  --wallet-cash:
-    radial-gradient(circle at 88% 12%, rgba(45, 212, 191, 0.18), transparent 52%),
-    linear-gradient(145deg, #131d2d 0%, #102b33 100%);
-  --wallet-app:
-    radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.2), transparent 52%),
-    linear-gradient(145deg, #131d2e 0%, #102a4a 100%);
-
-  --spotlight-bg: #1e293b;
+  --spotlight-bg: #1a2234;
   --spotlight-fg: #f8fafc;
-  --dock-bg: rgba(18, 25, 38, 0.9);
-  --dock-border: rgba(255, 255, 255, 0.09);
+  --dock-bg: rgba(18, 22, 31, 0.90);
+  --dock-border: rgba(255, 255, 255, 0.10);
 
   --owed: #34d399;
   --owed-soft: rgba(16, 185, 129, 0.16);
@@ -105,44 +75,29 @@
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
     color-scheme: dark;
-    --bg: #090d14;
-    --surface: #121926;
-    --subtle: #1b2436;
+    --bg: #0a0c10;
+    --surface: #131720;
+    --subtle: #1a202d;
     --border: rgba(255, 255, 255, 0.08);
-    --shadow-card: 0 12px 28px -8px rgba(0, 0, 0, 0.55);
-    --ink: #f1f5f9;
-    --muted: #94a3b8;
+    --shadow-card: 0 14px 32px -12px rgba(0, 0, 0, 0.62);
+    --ink: #f5f7fa;
+    --muted: #8e9bae;
 
     --brand: #38bdf8;
     --brand-hover: #0ea5e9;
     --brand-fg: #082f49;
     --brand-soft: rgba(56, 189, 248, 0.14);
 
-    --hero: linear-gradient(140deg, #081526 0%, #0f3554 55%, #134e6f 100%);
-    --hero-glow: radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.28), transparent 55%);
+    --new-card:
+      radial-gradient(circle at 90% 18%, rgba(56, 189, 248, 0.16), transparent 56%),
+      radial-gradient(circle at 12% 86%, rgba(249, 115, 22, 0.12), transparent 56%),
+      linear-gradient(135deg, #131720 0%, #172133 100%);
+    --new-card-border: rgba(148, 163, 184, 0.34);
 
-    --postcard-ongoing:
-      radial-gradient(circle at 85% 18%, rgba(56, 189, 248, 0.3), transparent 52%),
-      linear-gradient(145deg, #08192e 0%, #0e3b5a 55%, #125673 100%);
-    --postcard-planned:
-      radial-gradient(circle at 80% 20%, rgba(129, 140, 248, 0.24), transparent 55%),
-      linear-gradient(145deg, #161f34 0%, #1c2740 100%);
-    --postcard-past:
-      radial-gradient(circle at 80% 20%, rgba(52, 211, 153, 0.16), transparent 55%),
-      linear-gradient(145deg, #131d27 0%, #17232e 100%);
-    --new-card: linear-gradient(135deg, #121926 0%, #13283d 100%);
-
-    --wallet-cash:
-      radial-gradient(circle at 88% 12%, rgba(45, 212, 191, 0.18), transparent 52%),
-      linear-gradient(145deg, #131d2d 0%, #102b33 100%);
-    --wallet-app:
-      radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.2), transparent 52%),
-      linear-gradient(145deg, #131d2e 0%, #102a4a 100%);
-
-    --spotlight-bg: #1e293b;
+    --spotlight-bg: #1a2234;
     --spotlight-fg: #f8fafc;
-    --dock-bg: rgba(18, 25, 38, 0.9);
-    --dock-border: rgba(255, 255, 255, 0.09);
+    --dock-bg: rgba(18, 22, 31, 0.90);
+    --dock-border: rgba(255, 255, 255, 0.10);
 
     --owed: #34d399;
     --owed-soft: rgba(16, 185, 129, 0.16);
@@ -175,7 +130,6 @@
   --color-planned-soft: var(--planned-soft);
 
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 @layer base {
@@ -189,11 +143,7 @@
   }
 }
 
-.font-money {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
+.font-money,
 .font-amount {
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
@@ -203,11 +153,6 @@
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-card);
-}
-
-.meridian-hero {
-  background: var(--hero-glow), var(--hero);
-  color: #ffffff;
 }
 
 .meridian-spotlight {
@@ -222,6 +167,44 @@
   -webkit-backdrop-filter: blur(18px);
 }
 
+.bg-trip-gradient {
+  background: var(--trip-gradient, var(--brand));
+  color: var(--brand-fg);
+}
+
+.topo-pattern {
+  background-image: repeating-radial-gradient(
+    circle at 92% 14%,
+    transparent 0,
+    transparent 18px,
+    rgba(255, 255, 255, 0.065) 19px,
+    transparent 20px
+  );
+}
+
+.guilloche-pattern {
+  background-image:
+    repeating-linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0.045) 0px,
+      rgba(255, 255, 255, 0.045) 1px,
+      transparent 1px,
+      transparent 14px
+    ),
+    repeating-radial-gradient(
+      circle at 86% 18%,
+      transparent 0,
+      transparent 22px,
+      rgba(255, 255, 255, 0.07) 23px,
+      transparent 24px
+    );
+}
+
+.mask-fade-x {
+  -webkit-mask-image: linear-gradient(to right, black 0%, black 88%, transparent 100%);
+  mask-image: linear-gradient(to right, black 0%, black 88%, transparent 100%);
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -229,4 +212,15 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

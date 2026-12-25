@@ -138,17 +138,11 @@ export function TransferForm({
         <div className="w-12 h-12 rounded-2xl bg-primary-soft text-primary flex items-center justify-center mx-auto">
           <Banknote className="w-6 h-6" />
         </div>
-        <div className="space-y-1">
-          <div className="text-sm font-extrabold">No wallets in this trip yet</div>
-          <p className="text-xs text-muted-foreground max-w-xs mx-auto">
-            Create a cash pocket or multi-currency app wallet first, then record your exchange into
-            it.
-          </p>
-        </div>
+        <div className="text-sm font-bold">No wallets yet</div>
         {onCreateWallet && (
           <Button onClick={onCreateWallet}>
             <Plus className="w-4 h-4" />
-            New Wallet
+            New wallet
           </Button>
         )}
       </div>
@@ -163,24 +157,24 @@ export function TransferForm({
           <button
             type="button"
             onClick={() => setType('fund')}
-            className={`py-2 rounded-xl transition-all cursor-pointer ${
+            className={`py-2 rounded-xl transition-[color,background-color] cursor-pointer ${
               type === 'fund'
-                ? 'bg-primary text-primary-foreground shadow-xs'
+                ? 'bg-trip-gradient shadow-xs'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            Top Up / Exchange (Out)
+            Top up
           </button>
           <button
             type="button"
             onClick={() => setType('convertBack')}
-            className={`py-2 rounded-xl transition-all cursor-pointer ${
+            className={`py-2 rounded-xl transition-[color,background-color] cursor-pointer ${
               type === 'convertBack'
                 ? 'bg-owed-soft text-owed shadow-xs'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            Convert Back (In)
+            Convert back
           </button>
         </div>
 
@@ -208,9 +202,9 @@ export function TransferForm({
                   key={w.id}
                   type="button"
                   onClick={() => setWalletId(w.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold transition-all active:scale-95 cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold transition-[transform,color,background-color] active:scale-95 cursor-pointer ${
                     selected
-                      ? 'bg-primary text-primary-foreground shadow-xs'
+                      ? 'bg-trip-gradient shadow-xs'
                       : 'bg-subtle text-muted-foreground hover:text-foreground'
                   }`}
                 >
@@ -242,7 +236,7 @@ export function TransferForm({
                     onClick={() => setHomeCurrency(c)}
                     className={`px-1.5 py-0.5 rounded-lg cursor-pointer transition-colors ${
                       homeCurrency === c
-                        ? 'bg-primary text-primary-foreground'
+                        ? 'bg-trip-gradient'
                         : 'bg-surface text-muted-foreground'
                     }`}
                   >
@@ -255,7 +249,7 @@ export function TransferForm({
               type="text"
               inputMode="decimal"
               required
-              placeholder={homeCurrency === 'MYR' ? '600' : '100'}
+              placeholder="0"
               value={homeText}
               onChange={(e) => setHomeText(e.target.value)}
               className="w-full bg-transparent font-amount text-xl font-extrabold outline-none"
@@ -270,7 +264,7 @@ export function TransferForm({
               type="text"
               inputMode="decimal"
               required
-              placeholder="3.4m, 225k"
+              placeholder="0"
               value={localText}
               onChange={(e) => setLocalText(e.target.value)}
               className="w-full bg-transparent font-amount text-xl font-extrabold outline-none"
@@ -278,7 +272,7 @@ export function TransferForm({
           </div>
         </div>
 
-        {/* Date & Optional Account */}
+        {/* Date & Account */}
         <div className="grid grid-cols-2 gap-2.5">
           <div className="space-y-1">
             <label className="text-xs font-bold text-muted-foreground">Date</label>
@@ -291,9 +285,7 @@ export function TransferForm({
             />
           </div>
           <div className="space-y-1">
-            <label className="text-xs font-bold text-muted-foreground">
-              Account <span className="font-normal">(opt.)</span>
-            </label>
+            <label className="text-xs font-bold text-muted-foreground">Account</label>
             <select
               value={accountId}
               onChange={(e) => setAccountId(e.target.value)}
@@ -312,7 +304,7 @@ export function TransferForm({
         <div className="grid grid-cols-2 gap-2.5">
           <input
             type="text"
-            placeholder="Note (e.g. Airport changer)"
+            placeholder="Note"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             className="h-10 px-3.5 rounded-2xl bg-subtle text-xs outline-none"
@@ -321,7 +313,7 @@ export function TransferForm({
             <input
               type="text"
               inputMode="decimal"
-              placeholder={`MYR rate (default ${trip.rates.MYR ?? '3.30'})`}
+              placeholder={`Rate (${trip.rates.MYR ?? '3.30'})`}
               value={rateOverride}
               onChange={(e) => setRateOverride(e.target.value)}
               className="h-10 px-3.5 rounded-2xl bg-subtle text-xs font-money outline-none"

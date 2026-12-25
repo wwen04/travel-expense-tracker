@@ -307,24 +307,24 @@ export function ExpenseForm({
             <button
               type="button"
               onClick={() => setPaidBy('me')}
-              className={`py-2 rounded-xl transition-all cursor-pointer ${
+              className={`py-2 rounded-xl transition-[color,background-color] cursor-pointer ${
                 paidBy === 'me'
-                  ? 'bg-primary text-primary-foreground shadow-xs'
+                  ? 'bg-trip-gradient shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              I Paid (Wallet / Card)
+              I paid
             </button>
             <button
               type="button"
               onClick={() => setPaidBy('friend')}
-              className={`py-2 rounded-xl transition-all cursor-pointer ${
+              className={`py-2 rounded-xl transition-[color,background-color] cursor-pointer ${
                 paidBy === 'friend'
                   ? 'bg-owe-soft text-owe shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              Friend Paid (Splitwise)
+              Friend paid
             </button>
           </div>
         )}
@@ -333,13 +333,9 @@ export function ExpenseForm({
         <div className="rounded-[24px] bg-subtle/70 border border-border px-4 py-4 text-center space-y-1.5">
           <label
             htmlFor="expense-hero-amount"
-            className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
+            className="block text-xs font-semibold text-muted-foreground"
           >
-            {paidBy === 'friend'
-              ? 'Our Share (from Splitwise)'
-              : isSplit
-                ? 'Total Paid'
-                : 'Amount'}
+            {paidBy === 'friend' ? 'Your share' : isSplit ? 'Total paid' : 'Amount'}
           </label>
           <div className="flex items-center justify-center gap-2">
             <input
@@ -366,9 +362,6 @@ export function ExpenseForm({
               ))}
             </select>
           </div>
-          <div className="text-[10px] text-muted-foreground">
-            Shorthand supported: 55k, 1.2m, or −50 for refund
-          </div>
         </div>
 
         {/* Paid With Horizontal Chips */}
@@ -394,7 +387,7 @@ export function ExpenseForm({
                 card in <strong>Settings</strong>.
               </div>
             ) : (
-              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              <div className="flex gap-2 overflow-x-auto no-scrollbar mask-fade-x pr-6 pb-0.5">
                 {wallets.map((w) => {
                   const key = `wallet:${w.id}`;
                   const active = payKey === key;
@@ -403,9 +396,9 @@ export function ExpenseForm({
                       key={key}
                       type="button"
                       onClick={() => handleSelectPayment(key)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all active:scale-95 cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-[transform,color,background-color] active:scale-95 cursor-pointer ${
                         active
-                          ? 'bg-primary text-primary-foreground shadow-sm'
+                          ? 'bg-trip-gradient shadow-sm'
                           : 'bg-subtle text-muted-foreground hover:text-foreground'
                       }`}
                     >
@@ -427,9 +420,9 @@ export function ExpenseForm({
                       key={key}
                       type="button"
                       onClick={() => handleSelectPayment(key)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all active:scale-95 cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-[transform,color,background-color] active:scale-95 cursor-pointer ${
                         active
-                          ? 'bg-primary text-primary-foreground shadow-sm'
+                          ? 'bg-trip-gradient shadow-sm'
                           : 'bg-subtle text-muted-foreground hover:text-foreground'
                       }`}
                     >
@@ -450,14 +443,13 @@ export function ExpenseForm({
         <Accordion open={Boolean(isForeignCard && selectedAccount)}>
           {selectedAccount && (
             <div className="p-3.5 rounded-2xl bg-warn-soft/60 border border-warn/30 space-y-1.5">
-              <label className="text-xs font-extrabold text-warn block">
-                Billed Amount in {selectedAccount.billingCurrency}{' '}
-                <span className="font-medium">(optional — fill in from bank app)</span>
+              <label className="text-xs font-bold text-warn block">
+                Billed amount ({selectedAccount.billingCurrency})
               </label>
               <input
                 type="text"
                 inputMode="decimal"
-                placeholder={`Billed ${selectedAccount.billingCurrency} (optional)`}
+                placeholder={selectedAccount.billingCurrency}
                 value={billedText}
                 onChange={(e) => setBilledText(e.target.value)}
                 className="w-full h-10 px-3 rounded-xl bg-surface font-money text-sm font-bold outline-none focus:ring-2 focus:ring-warn"
@@ -469,8 +461,8 @@ export function ExpenseForm({
         {/* Group Split Section */}
         {paidBy === 'me' && trip.isGroupTrip && (
           <div className="meridian-card rounded-2xl p-3.5 space-y-2.5">
-            <label className="flex items-center justify-between gap-2 text-xs font-extrabold cursor-pointer">
-              <span>Split with group (we fronted for friends)</span>
+            <label className="flex items-center justify-between gap-2 text-xs font-bold cursor-pointer">
+              <span>Split with group</span>
               <input
                 type="checkbox"
                 checked={isSplit}
@@ -489,7 +481,7 @@ export function ExpenseForm({
               <div className="space-y-2.5 pt-1">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-muted-foreground">
-                    Helper: N people (our unit = {trip.unitSize})
+                    Split ways ({trip.unitSize} in unit)
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -513,7 +505,7 @@ export function ExpenseForm({
                   <input
                     type="text"
                     inputMode="decimal"
-                    placeholder="Our exact share (e.g. 43k)"
+                    placeholder="Your share"
                     value={shareText}
                     onChange={(e) => setShareText(e.target.value)}
                     className="flex-1 h-10 px-3 rounded-xl bg-subtle font-money text-sm font-bold outline-none focus:ring-2 focus:ring-primary"
@@ -536,15 +528,12 @@ export function ExpenseForm({
                     </Button>
                   )}
                 </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Type any unequal share directly (e.g. 43k out of 100k).
-                </p>
               </div>
             </Accordion>
           </div>
         )}
 
-        {/* Category Chips */}
+        {/* Color-Coded Category Chips */}
         <div className="space-y-1.5">
           <label className="text-xs font-bold text-muted-foreground">Category</label>
           <div className="flex flex-wrap gap-1.5">
@@ -556,11 +545,12 @@ export function ExpenseForm({
                   key={cat.id}
                   type="button"
                   onClick={() => setCategory(cat.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-[transform,color,background-color] active:scale-95 cursor-pointer ${
                     active
-                      ? 'bg-primary text-primary-foreground shadow-xs'
+                      ? 'text-white shadow-xs'
                       : 'bg-subtle text-muted-foreground hover:text-foreground'
                   }`}
+                  style={active ? { backgroundColor: cat.color } : undefined}
                 >
                   <Icon className="w-3.5 h-3.5" />
                   {cat.shortLabel}
@@ -594,11 +584,9 @@ export function ExpenseForm({
           </div>
         </div>
 
-        {/* Optional Place */}
+        {/* Place */}
         <div className="space-y-1.5">
-          <label className="text-xs font-bold text-muted-foreground">
-            Place <span className="font-normal">(optional)</span>
-          </label>
+          <label className="text-xs font-bold text-muted-foreground">Place</label>
           {trip.places && trip.places.length > 0 && (
             <div className="flex flex-wrap gap-1.5 pb-0.5">
               {trip.places.map((p) => (
@@ -619,7 +607,7 @@ export function ExpenseForm({
           )}
           <input
             type="text"
-            placeholder="e.g. Hanoi, Lijiang (leave blank if not needed)"
+            placeholder="City or area"
             value={place}
             onChange={(e) => handlePlaceChange(e.target.value)}
             className="w-full h-10 px-3.5 rounded-2xl bg-subtle text-xs outline-none focus:ring-2 focus:ring-primary"
@@ -677,9 +665,7 @@ export function ExpenseForm({
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-muted-foreground block">
-                  Return <span className="font-normal">(opt.)</span>
-                </label>
+                <label className="text-[11px] font-bold text-muted-foreground block">Return</label>
                 <input
                   type="date"
                   value={flightReturn}
@@ -736,11 +722,11 @@ export function ExpenseForm({
           </div>
         </Accordion>
 
-        {/* Optional Note & Rate Override */}
+        {/* Note & Rate Override */}
         <div className="grid grid-cols-2 gap-2">
           <input
             type="text"
-            placeholder="Note (optional)"
+            placeholder="Note"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             className="h-10 px-3.5 rounded-2xl bg-subtle text-xs outline-none focus:ring-2 focus:ring-primary"
@@ -748,7 +734,7 @@ export function ExpenseForm({
           <input
             type="text"
             inputMode="decimal"
-            placeholder="Rate override (1 SGD = X)"
+            placeholder="Rate override"
             value={rateOverride}
             onChange={(e) => setRateOverride(e.target.value)}
             className="h-10 px-3.5 rounded-2xl bg-subtle text-xs font-money outline-none focus:ring-2 focus:ring-primary"
@@ -758,8 +744,8 @@ export function ExpenseForm({
         {/* Live Two-Ledger Impact Preview */}
         {parsedTotal !== null && parsedShare !== null && (
           <div className="rounded-2xl bg-subtle p-3.5 space-y-1.5 text-xs font-money">
-            <div className="font-sans font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground mb-1">
-              Live Ledger Impact
+            <div className="font-sans font-bold text-xs text-muted-foreground mb-1">
+              Ledger impact
             </div>
             <div className="flex justify-between gap-2">
               <span className="font-sans text-muted-foreground">

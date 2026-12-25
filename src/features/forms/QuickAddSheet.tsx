@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { SlidingSegmented } from '@/components/ui/MotionPrimitives';
 import type {
@@ -11,6 +11,7 @@ import type {
   TripLedger,
   Wallet,
 } from '@/domain';
+import type { TripPalette } from '@/lib/palettes';
 import { BalanceCheckForm } from './BalanceCheckForm';
 import { ExpenseForm } from './ExpenseForm';
 import { SettlementForm } from './SettlementForm';
@@ -40,6 +41,7 @@ interface QuickAddSheetProps {
   tripData: TripData;
   accounts: Account[];
   ledger: TripLedger;
+  palette: TripPalette;
 }
 
 export function QuickAddSheet({
@@ -48,6 +50,7 @@ export function QuickAddSheet({
   tripData,
   accounts,
   ledger,
+  palette,
 }: QuickAddSheetProps) {
   const [tab, setTab] = useState<QuickAddTab>('expense');
   const [inlineWalletReturnTab, setInlineWalletReturnTab] = useState<QuickAddTab | null>(null);
@@ -107,11 +110,19 @@ export function QuickAddSheet({
     onClose();
   }
 
+  const sheetThemeVars = {
+    '--brand': palette.accent,
+    '--brand-fg': '#ffffff',
+    '--brand-soft': palette.accentSoft,
+    '--trip-gradient': palette.badgeBg,
+  } as CSSProperties;
+
   return (
     <BottomSheet
       open={target !== null}
       onClose={onClose}
       title={isEditing || isShowingWalletForm ? sheetTitle : undefined}
+      panelStyle={sheetThemeVars}
       headerExtra={
         !isEditing && !isShowingWalletForm ? (
           <SlidingSegmented<QuickAddTab>
@@ -120,8 +131,9 @@ export function QuickAddSheet({
             onChange={setTab}
             options={tabs}
             buttonClassName="py-1.5 text-[11px]"
-            pillClassName="bg-primary shadow-xs"
-            activeTextClassName="text-primary-foreground"
+            pillClassName="shadow-xs"
+            pillStyle={{ background: palette.badgeBg }}
+            activeTextClassName="text-white"
           />
         ) : undefined
       }

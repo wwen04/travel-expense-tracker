@@ -19,10 +19,12 @@ import {
 } from '@/domain';
 import type { QuickAddTarget } from '@/features/forms/QuickAddSheet';
 import { formatShortDate } from '@/lib/dates';
+import type { TripPalette } from '@/lib/palettes';
 
 interface SpendingTabProps {
   tripData: TripData;
   ledger: TripLedger;
+  palette: TripPalette;
   onOpenSheet: (target: QuickAddTarget) => void;
 }
 
@@ -35,7 +37,7 @@ interface GroundRow {
   value: number;
 }
 
-export function SpendingTab({ tripData, ledger, onOpenSheet }: SpendingTabProps) {
+export function SpendingTab({ tripData, ledger, palette, onOpenSheet }: SpendingTabProps) {
   const { expenses } = tripData;
   const [chartView, setChartView] = useState<'donut' | 'bars'>('donut');
   const [selectedSliceId, setSelectedSliceId] = useState<string | null>(null);
@@ -115,11 +117,9 @@ export function SpendingTab({ tripData, ledger, onOpenSheet }: SpendingTabProps)
       const match = dailyData.find((d) => d.date === selectedBarDate);
       if (match) return match;
     }
-    // Default highlight to peak day
     return dailyData.reduce((best, cur) => (cur.sgd > best.sgd ? cur : best), dailyData[0]);
   }, [dailyData, selectedBarDate]);
 
-  // Selected day's on-the-ground category breakdown (shown in Daily Bars view)
   const dayBreakdown = useMemo(() => {
     if (!activeBar) return [];
     const totals = new Map<GroundCategoryId, Big>();
@@ -155,7 +155,6 @@ export function SpendingTab({ tripData, ledger, onOpenSheet }: SpendingTabProps)
     [dayBreakdown],
   );
 
-  // Bookings (Flights & Accommodation)
   const bookings = useMemo(() => {
     const flights: {
       expense: Expense;
@@ -201,9 +200,8 @@ export function SpendingTab({ tripData, ledger, onOpenSheet }: SpendingTabProps)
     return max.gt(0) ? max : new Big(1);
   }, [ledger.byPlace]);
 
-  // Rounded-cap segmented SVG donut geometry
   const donutSegments = useMemo(() => {
-    const radius = 74;
+    const radius = 72;
     const circumference = 2 * Math.PI * radius;
     const gap = positiveSlices.length > 1 ? 11 : 0;
     let offset = 0;
@@ -224,234 +222,278 @@ export function SpendingTab({ tripData, ledger, onOpenSheet }: SpendingTabProps)
         circumference,
         segLen,
         dashOffset,
-        popX: Math.cos(midAngle) * 5.5,
-        popY: Math.sin(midAngle) * 5.5,
+        popX: Math.cos(midAngle) * 5,
+        popY: Math.sin(midAngle) * 5,
       };
     });
   }, [positiveSlices, positiveSum]);
 
+  const hasSideColumn =
+    bookings.flights.length > 0 || bookings.stays.length > 0 || ledger.byPlace.length > 0;
+
   return (
     <div className="space-y-4">
-      {/* 2-Up Composition Split (On-the-ground + Bookings) */}
-      <m.section
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
-        className="meridian-card rounded-[24px] p-3.5 grid grid-cols-2 divide-x divide-border"
-      >
+      {/* 2-Up Composition Split (On-the-ground | Bookings) */}
+      <section className="meridian-card rounded-[22px] p-3.5 grid grid-cols-2 divide-x divide-border">
         <div className="px-2 text-center">
-          <div className="text-[11px] font-semibold text-muted-foreground">On-the-ground</div>
+          <div className="text-xs font-medium text-muted-foreground">On-the-ground</div>
           <div className="font-amount text-sm font-extrabold mt-0.5">
             {formatSGD(ledger.spending.groundSGD)}
           </div>
         </div>
         <div className="px-2 text-center">
-          <div className="text-[11px] font-semibold text-muted-foreground">Bookings</div>
+          <div className="text-xs font-medium text-muted-foreground">Bookings</div>
           <div className="font-amount text-sm font-extrabold mt-0.5">
             {formatSGD(ledger.spending.bookingsSGD)}
           </div>
         </div>
-      </m.section>
+      </section>
 
-      {/* On-the-Ground Analytics Card (Interactive Donut / Daily Bars Toggle) */}
-      <m.section
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3, delay: staggerDelay(1), ease: EASE_OUT_EXPO }}
-        className="meridian-card rounded-[26px] p-4 space-y-4"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
-              On-the-Ground
-            </h2>
-            <p className="text-[11px] text-muted-foreground">
-              Excludes flights, accommodation &amp; leftover cash
-            </p>
-          </div>
-          {dailyData.length > 0 && (
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-subtle shrink-0">
-              <button
-                type="button"
-                onClick={() => setChartView('donut')}
-                aria-label="Category donut view"
-                className={`p-1.5 rounded-lg transition-all cursor-pointer ${
-                  chartView === 'donut'
-                    ? 'bg-primary text-primary-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <PieChartIcon className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setChartView('bars')}
-                aria-label="Daily spend bars view"
-                className={`p-1.5 rounded-lg transition-all cursor-pointer ${
-                  chartView === 'bars'
-                    ? 'bg-primary text-primary-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <BarChart3 className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-        </div>
-
-        {groundBreakdown.length === 0 ? (
-          <div className="py-6 text-center text-xs text-muted-foreground">
-            No on-the-ground expenses logged yet.
-          </div>
-        ) : (
-          <>
-            {chartView === 'donut' && positiveSlices.length > 0 && activeSlice && (
-              <div className="relative flex items-center justify-center py-2">
-                <svg viewBox="0 0 200 200" className="w-48 h-48 overflow-visible">
-                  {donutSegments.map((seg) => {
-                    const isActive = seg.slice.id === activeSlice.id;
-                    return (
-                      <circle
-                        key={seg.slice.id}
-                        cx={100}
-                        cy={100}
-                        r={seg.radius}
-                        fill="none"
-                        stroke={seg.slice.color}
-                        strokeWidth={isActive ? 22 : 17}
-                        strokeLinecap={positiveSlices.length > 1 ? 'round' : 'butt'}
-                        strokeDasharray={`${seg.segLen} ${seg.circumference - seg.segLen}`}
-                        strokeDashoffset={seg.dashOffset}
-                        transform={`translate(${isActive ? seg.popX.toFixed(1) : 0} ${isActive ? seg.popY.toFixed(1) : 0}) rotate(-90 100 100)`}
-                        opacity={isActive ? 1 : 0.82}
-                        onClick={() => setSelectedSliceId(seg.slice.id)}
-                        className="cursor-pointer transition-all duration-200"
-                      />
-                    );
-                  })}
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-6">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    On-the-Ground
-                  </span>
-                  <SplitSGD sgd={ledger.spending.groundSGD} className="text-xl mt-0.5" />
-                  <span
-                    className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold text-white shadow-sm"
-                    style={{ backgroundColor: activeSlice.color }}
-                  >
-                    {activeSlice.shortLabel} ·{' '}
-                    {positiveSum.gt(0)
-                      ? activeSlice.sgd.div(positiveSum).times(100).toFixed(0)
-                      : '0'}
-                    %
-                  </span>
-                </div>
+      <div className={hasSideColumn ? 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-start' : ''}>
+        {/* On-the-ground Analytics Card */}
+        <section
+          className={`meridian-card rounded-[24px] p-4 space-y-4 ${hasSideColumn ? 'lg:col-span-7' : ''}`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold">On-the-ground</h2>
+            {dailyData.length > 0 && (
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-subtle shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setChartView('donut')}
+                  aria-label="Category donut view"
+                  className={`p-1.5 rounded-lg transition-[color,background-color] cursor-pointer ${
+                    chartView === 'donut'
+                      ? 'text-white shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                  style={chartView === 'donut' ? { backgroundColor: palette.accent } : undefined}
+                >
+                  <PieChartIcon className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartView('bars')}
+                  aria-label="Daily spend bars view"
+                  className={`p-1.5 rounded-lg transition-[color,background-color] cursor-pointer ${
+                    chartView === 'bars'
+                      ? 'text-white shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                  style={chartView === 'bars' ? { backgroundColor: palette.accent } : undefined}
+                >
+                  <BarChart3 className="w-4 h-4" />
+                </button>
               </div>
             )}
+          </div>
 
-            {chartView === 'bars' && dailyData.length > 0 && activeBar && (
-              <div className="pt-7 pb-1 space-y-2.5">
-                <div className="flex items-end justify-between gap-1.5 h-36 px-1 overflow-x-auto no-scrollbar">
-                  {dailyData.map((d, idx) => {
-                    const pct = Math.max(12, Math.round((Math.max(0, d.sgd) / maxDailyVal) * 100));
-                    const isSel = d.date === activeBar.date;
+          {groundBreakdown.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground">
+              No on-the-ground expenses yet
+            </div>
+          ) : (
+            <>
+              {chartView === 'donut' && positiveSlices.length > 0 && activeSlice && (
+                <div className="relative flex items-center justify-center py-2">
+                  <svg viewBox="0 0 200 200" className="w-48 h-48 overflow-visible">
+                    {donutSegments.map((seg) => {
+                      const isActive = seg.slice.id === activeSlice.id;
+                      return (
+                        <circle
+                          key={seg.slice.id}
+                          cx={100}
+                          cy={100}
+                          r={seg.radius}
+                          fill="none"
+                          stroke={seg.slice.color}
+                          strokeWidth={isActive ? 22 : 16}
+                          strokeLinecap={positiveSlices.length > 1 ? 'round' : 'butt'}
+                          strokeDasharray={`${seg.segLen} ${seg.circumference - seg.segLen}`}
+                          strokeDashoffset={seg.dashOffset}
+                          transform={`translate(${isActive ? seg.popX.toFixed(1) : 0} ${isActive ? seg.popY.toFixed(1) : 0}) rotate(-90 100 100)`}
+                          opacity={isActive ? 1 : 0.78}
+                          onClick={() => setSelectedSliceId(seg.slice.id)}
+                          className="cursor-pointer transition-[stroke-width,opacity] duration-200"
+                        />
+                      );
+                    })}
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-6">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {activeSlice.shortLabel}
+                    </span>
+                    <SplitSGD sgd={activeSlice.sgd} className="text-xl mt-0.5" />
+                    <span
+                      className="text-xs font-bold mt-0.5 font-amount"
+                      style={{ color: activeSlice.color }}
+                    >
+                      {positiveSum.gt(0)
+                        ? activeSlice.sgd.div(positiveSum).times(100).toFixed(0)
+                        : '0'}
+                      % share
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {chartView === 'bars' && dailyData.length > 0 && activeBar && (
+                <div className="pb-1">
+                  <div className="flex items-end justify-between gap-1.5 h-44 pt-8 px-1 overflow-x-auto no-scrollbar">
+                    {dailyData.map((d, idx) => {
+                      const pct = Math.max(12, Math.round((Math.max(0, d.sgd) / maxDailyVal) * 100));
+                      const isSel = d.date === activeBar.date;
+                      return (
+                        <button
+                          key={d.date}
+                          type="button"
+                          onClick={() => setSelectedBarDate(d.date)}
+                          className="flex-1 min-w-[34px] flex flex-col items-center gap-1.5 h-full justify-end relative cursor-pointer"
+                        >
+                          {isSel && (
+                            <div
+                              className="absolute -top-7 px-2 py-0.5 rounded-lg text-white text-xs font-bold whitespace-nowrap shadow-sm font-amount"
+                              style={{ backgroundColor: palette.accent }}
+                            >
+                              {formatSGD(d.bigSgd, { showCode: false })}
+                            </div>
+                          )}
+                          <div className="w-full max-w-[34px] h-full rounded-xl bg-subtle flex items-end p-0.5 overflow-hidden">
+                            <m.div
+                              initial={{ scaleY: 0 }}
+                              animate={{ scaleY: 1 }}
+                              transition={{
+                                duration: 0.34,
+                                delay: staggerDelay(idx),
+                                ease: EASE_OUT_EXPO,
+                              }}
+                              style={{
+                                height: `${pct}%`,
+                                transformOrigin: 'bottom',
+                                backgroundColor: isSel
+                                  ? palette.accent
+                                  : 'rgba(148, 163, 184, 0.30)',
+                              }}
+                              className="w-full rounded-lg transition-colors"
+                            />
+                          </div>
+                          <span
+                            className={`text-xs font-bold ${
+                              isSel ? 'text-foreground' : 'text-muted-foreground'
+                            }`}
+                          >
+                            {d.shortDay}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Breakdown: Selected Day ONLY in Bars view; Full Trip in Donut view */}
+              {chartView === 'bars' && activeBar ? (
+                <div className="space-y-2 pt-2 border-t border-border">
+                  <div className="flex items-center justify-between px-1 text-xs">
+                    <span className="font-bold">{activeBar.label} breakdown</span>
+                    <span className="font-amount font-extrabold">
+                      {formatSGD(activeBar.bigSgd)}
+                    </span>
+                  </div>
+                  {dayBreakdown.length === 0 ? (
+                    <div className="py-3 text-center text-xs text-muted-foreground">
+                      No expenses on {activeBar.label}
+                    </div>
+                  ) : (
+                    dayBreakdown.map((row, idx) => {
+                      const pctNum =
+                        dayPositiveSum.gt(0) && row.sgd.gt(0)
+                          ? Number(row.sgd.div(dayPositiveSum).times(100).toFixed(1))
+                          : 0;
+
+                      return (
+                        <div
+                          key={`${activeBar.date}-${row.id}`}
+                          className="p-2.5 rounded-2xl bg-subtle/50"
+                        >
+                          <div className="flex items-center justify-between gap-2.5">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <CategoryBadge kind={row.id} size="sm" />
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold truncate">{row.label}</div>
+                                <div className="text-xs text-muted-foreground">
+                                  {row.sgd.gt(0)
+                                    ? `${Math.round(pctNum)}% of ${activeBar.label}`
+                                    : 'Refund'}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="font-amount text-xs font-bold shrink-0">
+                              {formatSGD(row.sgd)}
+                            </div>
+                          </div>
+                          {row.sgd.gt(0) && (
+                            <div className="mt-2 h-1.5 rounded-full bg-subtle overflow-hidden">
+                              <m.div
+                                key={`${activeBar.date}-${row.id}-bar`}
+                                initial={{ scaleX: 0 }}
+                                animate={{ scaleX: Math.max(0.03, pctNum / 100) }}
+                                transition={{
+                                  duration: 0.34,
+                                  delay: staggerDelay(idx),
+                                  ease: EASE_OUT_EXPO,
+                                }}
+                                style={{ transformOrigin: 'left', backgroundColor: row.color }}
+                                className="h-full rounded-full"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-1.5 pt-1">
+                  {groundBreakdown.map((row, idx) => {
+                    const pctNum =
+                      positiveSum.gt(0) && row.sgd.gt(0)
+                        ? Number(row.sgd.div(positiveSum).times(100).toFixed(1))
+                        : 0;
+                    const isSelected = activeSlice?.id === row.id;
+
                     return (
                       <button
-                        key={d.date}
+                        key={row.id}
                         type="button"
-                        onClick={() => setSelectedBarDate(d.date)}
-                        className="flex-1 min-w-[34px] flex flex-col items-center gap-1.5 h-full justify-end relative cursor-pointer"
+                        onClick={() => {
+                          if (row.value > 0) setSelectedSliceId(row.id);
+                        }}
+                        className={`w-full text-left p-2.5 rounded-2xl transition-[transform,background-color] active:scale-[0.99] cursor-pointer ${
+                          isSelected ? 'bg-subtle' : 'hover:bg-subtle/50'
+                        }`}
                       >
-                        {isSel && (
-                          <div className="absolute -top-7 px-2 py-1 rounded-xl meridian-spotlight text-[10px] font-bold whitespace-nowrap shadow-md font-amount">
-                            {formatSGD(d.bigSgd, { showCode: false })}
-                          </div>
-                        )}
-                        <div className="w-full max-w-[34px] h-full rounded-2xl bg-subtle flex items-end p-0.5 overflow-hidden">
-                          <m.div
-                            initial={{ scaleY: 0 }}
-                            animate={{ scaleY: 1 }}
-                            transition={{
-                              duration: 0.38,
-                              delay: staggerDelay(idx),
-                              ease: EASE_OUT_EXPO,
-                            }}
-                            style={{
-                              height: `${pct}%`,
-                              transformOrigin: 'bottom',
-                              backgroundColor: isSel ? 'var(--brand)' : 'rgba(100, 116, 139, 0.28)',
-                            }}
-                            className="w-full rounded-xl transition-colors"
-                          />
-                        </div>
-                        <span
-                          className={`text-[10px] font-bold ${
-                            isSel ? 'text-foreground' : 'text-muted-foreground'
-                          }`}
-                        >
-                          {d.shortDay}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="text-center text-[11px] text-muted-foreground font-medium">
-                  Selected: <strong className="text-foreground">{activeBar.label}</strong> ·{' '}
-                  <span className="font-amount font-bold text-foreground">
-                    {formatSGD(activeBar.bigSgd)}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Category Progress Cards (Full-trip in Donut view; Selected Day in Bars view) */}
-            {chartView === 'bars' && activeBar ? (
-              <div className="space-y-2 pt-1">
-                <div className="flex items-center justify-between px-1 pb-0.5 text-[11px]">
-                  <span className="font-bold text-muted-foreground">
-                    {activeBar.label} Breakdown
-                  </span>
-                  <span className="font-amount font-extrabold">
-                    {formatSGD(activeBar.bigSgd)}
-                  </span>
-                </div>
-                {dayBreakdown.length === 0 ? (
-                  <div className="py-3 text-center text-xs text-muted-foreground">
-                    No category expenses on {activeBar.label}.
-                  </div>
-                ) : (
-                  dayBreakdown.map((row, idx) => {
-                    const pctNum =
-                      dayPositiveSum.gt(0) && row.sgd.gt(0)
-                        ? Number(row.sgd.div(dayPositiveSum).times(100).toFixed(1))
-                        : 0;
-
-                    return (
-                      <div key={`${activeBar.date}-${row.id}`} className="p-2.5 rounded-2xl bg-subtle/40">
                         <div className="flex items-center justify-between gap-2.5">
                           <div className="flex items-center gap-2.5 min-w-0">
                             <CategoryBadge kind={row.id} size="sm" />
                             <div className="min-w-0">
-                              <div className="text-xs font-extrabold truncate">{row.label}</div>
-                              <div className="text-[10px] text-muted-foreground">
-                                {row.sgd.gt(0)
-                                  ? `${Math.round(pctNum)}% of ${activeBar.label}`
-                                  : 'Refund / credit'}
+                              <div className="text-xs font-bold truncate">{row.label}</div>
+                              <div className="text-xs text-muted-foreground">
+                                {row.sgd.gt(0) ? `${Math.round(pctNum)}% of ground` : 'Refund'}
                               </div>
                             </div>
                           </div>
-                          <div className="font-amount text-xs font-extrabold shrink-0">
+                          <div className="font-amount text-xs font-bold shrink-0">
                             {formatSGD(row.sgd)}
                           </div>
                         </div>
                         {row.sgd.gt(0) && (
                           <div className="mt-2 h-1.5 rounded-full bg-subtle overflow-hidden">
                             <m.div
-                              key={`${activeBar.date}-${row.id}-bar`}
                               initial={{ scaleX: 0 }}
                               animate={{ scaleX: Math.max(0.03, pctNum / 100) }}
                               transition={{
-                                duration: 0.36,
+                                duration: 0.38,
                                 delay: staggerDelay(idx),
                                 ease: EASE_OUT_EXPO,
                               }}
@@ -460,203 +502,137 @@ export function SpendingTab({ tripData, ledger, onOpenSheet }: SpendingTabProps)
                             />
                           </div>
                         )}
-                      </div>
+                      </button>
                     );
-                  })
-                )}
-              </div>
-            ) : (
-              <div className="space-y-2 pt-1">
-                {groundBreakdown.map((row, idx) => {
-                  const pctNum =
-                    positiveSum.gt(0) && row.sgd.gt(0)
-                      ? Number(row.sgd.div(positiveSum).times(100).toFixed(1))
-                      : 0;
-                  const isSelected = activeSlice?.id === row.id;
-
-                  return (
-                    <button
-                      key={row.id}
-                      type="button"
-                      onClick={() => {
-                        if (row.value > 0) {
-                          setSelectedSliceId(row.id);
-                        }
-                      }}
-                      className={`w-full text-left p-2.5 rounded-2xl transition-all active:scale-[0.99] cursor-pointer ${
-                        isSelected ? 'bg-subtle' : 'hover:bg-subtle/60'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2.5">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <CategoryBadge kind={row.id} size="sm" />
-                          <div className="min-w-0">
-                            <div className="text-xs font-extrabold truncate">{row.label}</div>
-                            <div className="text-[10px] text-muted-foreground">
-                              {row.sgd.gt(0) ? `${Math.round(pctNum)}% of ground spend` : 'Refund / credit'}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="font-amount text-xs font-extrabold shrink-0">
-                          {formatSGD(row.sgd)}
-                        </div>
-                      </div>
-                      {row.sgd.gt(0) && (
-                        <div className="mt-2 h-1.5 rounded-full bg-subtle overflow-hidden">
-                          <m.div
-                            initial={{ scaleX: 0 }}
-                            animate={{ scaleX: Math.max(0.03, pctNum / 100) }}
-                            transition={{
-                              duration: 0.42,
-                              delay: staggerDelay(idx),
-                              ease: EASE_OUT_EXPO,
-                            }}
-                            style={{ transformOrigin: 'left', backgroundColor: row.color }}
-                            className="h-full rounded-full"
-                          />
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </>
-        )}
-      </m.section>
-
-      {/* Bookings (Flights & Accommodation) */}
-      {(bookings.flights.length > 0 || bookings.stays.length > 0) && (
-        <m.section
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3, delay: staggerDelay(2), ease: EASE_OUT_EXPO }}
-          className="meridian-card rounded-[24px] p-4 space-y-2.5"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
-              Bookings
-            </h2>
-            <span className="font-amount text-xs font-extrabold">
-              {formatSGD(ledger.spending.bookingsSGD)}
-            </span>
-          </div>
-
-          <div className="space-y-2 text-xs">
-            {bookings.flights.map(({ expense: e, sgd, perPax, leadDays }) => (
-              <button
-                key={e.id}
-                type="button"
-                onClick={() => onOpenSheet({ mode: 'edit-expense', expense: e })}
-                className="w-full text-left p-3 rounded-2xl bg-subtle hover:opacity-90 active:scale-[0.985] transition-all flex items-center justify-between gap-2.5 cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <CategoryBadge kind="flights" size="sm" />
-                  <div className="min-w-0">
-                    <div className="font-extrabold truncate">
-                      {e.flight
-                        ? `${e.flight.origin} → ${e.flight.destination} · ${e.flight.pax} pax`
-                        : e.description}
-                    </div>
-                    <div className="text-[11px] text-muted-foreground truncate">
-                      {e.flight
-                        ? leadDays !== null && leadDays >= 0
-                          ? `Booked ${leadDays}d ahead (${Math.round(leadDays / 7)} wk)`
-                          : `Depart ${formatShortDate(e.flight.departDate)}`
-                        : formatShortDate(e.date)}
-                    </div>
-                  </div>
+                  })}
                 </div>
-                <div className="text-right font-amount shrink-0">
-                  <div className="font-extrabold">
-                    {perPax ? `${formatSGD(perPax)}/pax` : formatSGD(sgd)}
-                  </div>
-                  {perPax && (
-                    <div className="text-[11px] text-muted-foreground">{formatSGD(sgd)} total</div>
-                  )}
-                </div>
-              </button>
-            ))}
+              )}
+            </>
+          )}
+        </section>
 
-            {bookings.stays.map(({ expense: e, sgd, perNight }) => (
-              <button
-                key={e.id}
-                type="button"
-                onClick={() => onOpenSheet({ mode: 'edit-expense', expense: e })}
-                className="w-full text-left p-3 rounded-2xl bg-subtle hover:opacity-90 active:scale-[0.985] transition-all flex items-center justify-between gap-2.5 cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <CategoryBadge kind="accommodation" size="sm" />
-                  <div className="min-w-0">
-                    <div className="font-extrabold truncate">
-                      {e.stay
-                        ? `${e.stay.city} · ${e.stay.nights} night${e.stay.nights > 1 ? 's' : ''}`
-                        : e.description}
-                    </div>
-                    <div className="text-[11px] text-muted-foreground truncate">
-                      {e.stay
-                        ? `${e.description} · ${e.stay.guests} guest${e.stay.guests > 1 ? 's' : ''}`
-                        : formatShortDate(e.date)}
-                    </div>
-                  </div>
-                </div>
-                <div className="text-right font-amount shrink-0">
-                  <div className="font-extrabold">
-                    {perNight ? `${formatSGD(perNight)}/night` : formatSGD(sgd)}
-                  </div>
-                  {perNight && (
-                    <div className="text-[11px] text-muted-foreground">{formatSGD(sgd)} total</div>
-                  )}
-                </div>
-              </button>
-            ))}
-          </div>
-        </m.section>
-      )}
-
-      {/* Optional By Place Breakdown */}
-      {ledger.byPlace.length > 0 && (
-        <m.section
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3, delay: staggerDelay(3), ease: EASE_OUT_EXPO }}
-          className="meridian-card rounded-[24px] p-4 space-y-2.5"
-        >
-          <h2 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-            <MapPin className="w-3.5 h-3.5 text-primary" />
-            By Place
-          </h2>
-          <div className="space-y-2">
-            {ledger.byPlace.map((row, idx) => {
-              const frac = row.sgd.gt(0)
-                ? Math.min(1, Math.max(0.06, Number(row.sgd.div(maxPlaceSgd).toString())))
-                : 0;
-              return (
-                <div
-                  key={row.place}
-                  className="relative rounded-2xl bg-subtle overflow-hidden px-3.5 py-3 flex items-center justify-between text-xs"
-                >
-                  <m.div
-                    initial={{ scaleX: 0 }}
-                    animate={{ scaleX: frac }}
-                    transition={{
-                      duration: 0.44,
-                      delay: staggerDelay(idx),
-                      ease: EASE_OUT_EXPO,
-                    }}
-                    style={{ transformOrigin: 'left' }}
-                    className="absolute inset-y-0 left-0 w-full bg-primary-soft opacity-80"
-                  />
-                  <span className="relative z-10 font-extrabold truncate">{row.place}</span>
-                  <span className="relative z-10 font-amount font-extrabold shrink-0">
-                    {formatSGD(row.sgd)}
+        {/* Secondary Column on Desktop: Bookings & By Place */}
+        {hasSideColumn && (
+          <div className="space-y-4 lg:col-span-5">
+            {(bookings.flights.length > 0 || bookings.stays.length > 0) && (
+              <section className="meridian-card rounded-[24px] p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold">Bookings</h2>
+                  <span className="font-amount text-xs font-bold">
+                    {formatSGD(ledger.spending.bookingsSGD)}
                   </span>
                 </div>
-              );
-            })}
+
+                <div className="divide-y divide-border text-xs">
+                  {bookings.flights.map(({ expense: e, sgd, perPax, leadDays }) => (
+                    <button
+                      key={e.id}
+                      type="button"
+                      onClick={() => onOpenSheet({ mode: 'edit-expense', expense: e })}
+                      className="w-full text-left py-2.5 hover:opacity-85 active:scale-[0.99] transition-[transform,opacity] flex items-center justify-between gap-2.5 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <CategoryBadge kind="flights" size="sm" />
+                        <div className="min-w-0">
+                          <div className="font-bold truncate">
+                            {e.flight
+                              ? `${e.flight.origin} → ${e.flight.destination} · ${e.flight.pax} pax`
+                              : e.description}
+                          </div>
+                          <div className="text-xs text-muted-foreground truncate">
+                            {e.flight
+                              ? leadDays !== null && leadDays >= 0
+                                ? `Booked ${leadDays}d ahead`
+                                : formatShortDate(e.flight.departDate)
+                              : formatShortDate(e.date)}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right font-amount shrink-0">
+                        <div className="font-bold">
+                          {perPax ? `${formatSGD(perPax)}/pax` : formatSGD(sgd)}
+                        </div>
+                        {perPax && (
+                          <div className="text-xs text-muted-foreground">{formatSGD(sgd)}</div>
+                        )}
+                      </div>
+                    </button>
+                  ))}
+
+                  {bookings.stays.map(({ expense: e, sgd, perNight }) => (
+                    <button
+                      key={e.id}
+                      type="button"
+                      onClick={() => onOpenSheet({ mode: 'edit-expense', expense: e })}
+                      className="w-full text-left py-2.5 hover:opacity-85 active:scale-[0.99] transition-[transform,opacity] flex items-center justify-between gap-2.5 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <CategoryBadge kind="accommodation" size="sm" />
+                        <div className="min-w-0">
+                          <div className="font-bold truncate">
+                            {e.stay
+                              ? `${e.stay.city} · ${e.stay.nights} night${e.stay.nights > 1 ? 's' : ''}`
+                              : e.description}
+                          </div>
+                          <div className="text-xs text-muted-foreground truncate">
+                            {e.stay ? e.description : formatShortDate(e.date)}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right font-amount shrink-0">
+                        <div className="font-bold">
+                          {perNight ? `${formatSGD(perNight)}/night` : formatSGD(sgd)}
+                        </div>
+                        {perNight && (
+                          <div className="text-xs text-muted-foreground">{formatSGD(sgd)}</div>
+                        )}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {ledger.byPlace.length > 0 && (
+              <section className="meridian-card rounded-[24px] p-4 space-y-2.5">
+                <h2 className="text-sm font-bold flex items-center gap-1.5">
+                  <MapPin className="w-4 h-4 shrink-0" style={{ color: palette.accent }} />
+                  By place
+                </h2>
+                <div className="space-y-2">
+                  {ledger.byPlace.map((row, idx) => {
+                    const frac = row.sgd.gt(0)
+                      ? Math.min(1, Math.max(0.06, Number(row.sgd.div(maxPlaceSgd).toString())))
+                      : 0;
+                    return (
+                      <div
+                        key={row.place}
+                        className="relative rounded-2xl bg-subtle overflow-hidden px-3.5 py-2.5 flex items-center justify-between text-xs"
+                      >
+                        <m.div
+                          initial={{ scaleX: 0 }}
+                          animate={{ scaleX: frac }}
+                          transition={{
+                            duration: 0.4,
+                            delay: staggerDelay(idx),
+                            ease: EASE_OUT_EXPO,
+                          }}
+                          style={{ transformOrigin: 'left', backgroundColor: palette.accentSoft }}
+                          className="absolute inset-y-0 left-0 w-full"
+                        />
+                        <span className="relative z-10 font-bold truncate">{row.place}</span>
+                        <span className="relative z-10 font-amount font-bold shrink-0">
+                          {formatSGD(row.sgd)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
           </div>
-        </m.section>
-      )}
+        )}
+      </div>
     </div>
   );
 }

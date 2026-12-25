@@ -181,12 +181,12 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="inline-flex items-center gap-1 text-xs font-bold text-muted-foreground hover:text-foreground active:scale-95 transition-all cursor-pointer py-1.5"
+            className="inline-flex items-center gap-1 text-xs font-bold text-muted-foreground hover:text-foreground active:scale-95 transition-[transform,color] cursor-pointer py-1.5"
           >
             <ChevronLeft className="w-4 h-4" />
             Trips
           </button>
-          <h1 className="text-sm font-extrabold tracking-tight">Settings &amp; Backup</h1>
+          <h1 className="text-sm font-extrabold tracking-tight">Settings</h1>
           <span className="w-12" />
         </div>
       </header>
@@ -199,20 +199,15 @@ export function SettingsPage() {
           transition={{ duration: 0.3, delay: staggerDelay(0), ease: EASE_OUT_EXPO }}
           className="meridian-card rounded-[24px] p-4 space-y-3.5"
         >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-extrabold tracking-tight">Local Data &amp; Backup</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                All data stays on this device. Export a JSON backup to Google Drive or Telegram.
-              </p>
-            </div>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold tracking-tight">Local backup</h2>
             {persisted !== null && (
               <span
-                className={`text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 ${
+                className={`text-xs font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
                   persisted ? 'bg-owed-soft text-owed' : 'bg-subtle text-muted-foreground'
                 }`}
               >
-                {persisted ? 'Persistent ✓' : 'Standard'}
+                {persisted ? 'Persistent' : 'Standard'}
               </span>
             )}
           </div>
@@ -229,12 +224,16 @@ export function SettingsPage() {
           )}
 
           <div className="grid grid-cols-2 gap-2.5">
-            <Button disabled={exporting} onClick={() => void handleExport()}>
-              <Share2 className="w-4 h-4" />
-              {exporting ? 'Preparing...' : 'Share / Export'}
+            <Button disabled={exporting} onClick={() => void handleExport()} className="whitespace-nowrap">
+              <Share2 className="w-4 h-4 shrink-0" />
+              {exporting ? 'Exporting…' : 'Export JSON'}
             </Button>
-            <Button variant="secondary" onClick={() => fileInputRef.current?.click()}>
-              <Upload className="w-4 h-4" />
+            <Button
+              variant="secondary"
+              onClick={() => fileInputRef.current?.click()}
+              className="whitespace-nowrap"
+            >
+              <Upload className="w-4 h-4 shrink-0" />
               Import JSON
             </Button>
             <input
@@ -254,12 +253,7 @@ export function SettingsPage() {
           transition={{ duration: 0.3, delay: staggerDelay(1), ease: EASE_OUT_EXPO }}
           className="meridian-card rounded-[24px] p-4 space-y-3"
         >
-          <div>
-            <h2 className="text-sm font-extrabold tracking-tight">Default MYR → SGD Rate</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Prefilled on every new trip as 1 SGD = X MYR. Editable per trip or per transaction.
-            </p>
-          </div>
+          <h2 className="text-sm font-bold tracking-tight">Default MYR rate</h2>
           <div className="flex items-center gap-2">
             <div className="flex-1 flex items-center rounded-2xl bg-subtle px-3.5 h-11 gap-2">
               <span className="text-xs text-muted-foreground shrink-0">1 SGD =</span>
@@ -287,12 +281,7 @@ export function SettingsPage() {
           className="meridian-card rounded-[24px] p-4 space-y-3"
         >
           <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-extrabold tracking-tight">Accounts (Cards &amp; Banks)</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Used for direct SGD/MYR bookings and foreign card taps.
-              </p>
-            </div>
+            <h2 className="text-sm font-bold tracking-tight">Accounts</h2>
             <Button variant="soft" size="sm" onClick={openNewAccount} className="rounded-full">
               <Plus className="w-3.5 h-3.5" />
               Add
@@ -301,21 +290,21 @@ export function SettingsPage() {
 
           {activeAccounts.length === 0 ? (
             <div className="rounded-2xl bg-subtle p-4 text-center text-xs text-muted-foreground">
-              No accounts yet. Add your cards (e.g. DBS Altitude SGD, Maybank Visa MYR).
+              No accounts yet
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="divide-y divide-border">
               {activeAccounts.map((acct) => (
                 <div
                   key={acct.id}
-                  className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-subtle"
+                  className="flex items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
                 >
                   <button
                     type="button"
                     onClick={() => openEditAccount(acct)}
                     className="flex items-center gap-2.5 min-w-0 text-left flex-1 cursor-pointer"
                   >
-                    <span className="w-9 h-9 rounded-xl bg-surface border border-border flex items-center justify-center text-primary shrink-0">
+                    <span className="w-9 h-9 rounded-xl bg-subtle flex items-center justify-center text-primary shrink-0">
                       {acct.kind === 'bank' ? (
                         <Landmark className="w-4 h-4" />
                       ) : acct.kind === 'card' ? (
@@ -325,21 +314,18 @@ export function SettingsPage() {
                       )}
                     </span>
                     <div className="min-w-0">
-                      <div className="text-xs font-extrabold truncate">{acct.name}</div>
-                      <div className="text-[11px] text-muted-foreground font-money">
-                        Bills in {acct.billingCurrency}
+                      <div className="text-xs font-bold truncate">{acct.name}</div>
+                      <div className="text-xs text-muted-foreground font-amount">
+                        {acct.billingCurrency}
                       </div>
                     </div>
                   </button>
                   <div className="flex items-center gap-1">
-                    <span className="px-2 py-0.5 rounded-lg bg-surface border border-border text-[10px] font-money font-bold mr-1">
-                      {acct.billingCurrency}
-                    </span>
                     <button
                       type="button"
                       onClick={() => void archiveAccount(acct.id, true)}
                       title="Archive account"
-                      className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-surface cursor-pointer"
+                      className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-subtle cursor-pointer"
                     >
                       <Archive className="w-4 h-4" />
                     </button>
@@ -347,7 +333,7 @@ export function SettingsPage() {
                       type="button"
                       onClick={() => setDeleteTarget(acct)}
                       title="Delete account"
-                      className="p-2 rounded-xl text-muted-foreground hover:text-owe hover:bg-surface cursor-pointer"
+                      className="p-2 rounded-xl text-muted-foreground hover:text-owe hover:bg-subtle cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -434,11 +420,11 @@ export function SettingsPage() {
       >
         <form onSubmit={(e) => void handleSaveAccount(e)} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-muted-foreground">Account Name</label>
+            <label className="text-xs font-bold text-muted-foreground">Account name</label>
             <input
               type="text"
               required
-              placeholder="e.g. DBS Altitude, Maybank Visa"
+              placeholder="Card or bank name"
               value={acctName}
               onChange={(e) => setAcctName(e.target.value)}
               className="w-full h-11 px-3.5 rounded-2xl bg-subtle text-sm font-semibold outline-none focus:ring-2 focus:ring-primary"

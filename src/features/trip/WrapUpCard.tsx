@@ -57,10 +57,10 @@ export function WrapUpCard({ tripData, ledger, onOpenSheet }: WrapUpCardProps) {
           </span>
           <div className="min-w-0">
             <h2 className="text-xs font-extrabold tracking-tight text-primary">
-              Trip Wrap-Up Checklist
+              Trip wrap-up
             </h2>
-            <p className="text-[11px] text-muted-foreground truncate">
-              {remainingSteps} item{remainingSteps > 1 ? 's' : ''} left to lock in final total
+            <p className="text-xs text-muted-foreground truncate">
+              {remainingSteps} item{remainingSteps > 1 ? 's' : ''} remaining
             </p>
           </div>
         </div>

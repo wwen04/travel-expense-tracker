@@ -33,6 +33,7 @@ export interface Trip {
   id: ID;
   name: string;
   emoji?: string;
+  themeId?: string;
   places?: string[]; // optional route/cities, e.g. ['Kunming', 'Dali', 'Lijiang', 'Shangri-La']
   startDate?: ISODate;
   endDate?: ISODate;

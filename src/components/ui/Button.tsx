@@ -11,7 +11,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-primary text-primary-foreground hover:opacity-95 active:scale-[0.97] shadow-sm',
+    'bg-trip-gradient hover:opacity-95 active:scale-[0.97] shadow-sm',
   secondary:
     'bg-subtle text-foreground hover:opacity-90 active:scale-[0.97]',
   soft:
@@ -39,7 +39,7 @@ export function Button({
     <button
       type={type}
       className={cn(
-        'inline-flex items-center justify-center gap-2 font-bold transition-all duration-150 disabled:opacity-50 disabled:pointer-events-none cursor-pointer',
+        'inline-flex items-center justify-center gap-2 font-bold transition-[transform,opacity,background-color,border-color] duration-150 disabled:opacity-50 disabled:pointer-events-none cursor-pointer',
         VARIANT_CLASSES[variant],
         SIZE_CLASSES[size],
         className,
