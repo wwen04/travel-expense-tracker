@@ -2,6 +2,7 @@ import { Banknote, Plus, Smartphone, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Select } from '@/components/ui/Select';
 import { useToast } from '@/components/ui/Toast';
 import { deleteTransfer, saveTransfer } from '@/db';
 import {
@@ -194,7 +195,7 @@ export function TransferForm({
             )}
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar mask-fade-x pr-6 pb-0.5">
             {wallets.map((w) => {
               const selected = w.id === effectiveWalletId;
               return (
@@ -202,7 +203,7 @@ export function TransferForm({
                   key={w.id}
                   type="button"
                   onClick={() => setWalletId(w.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold transition-[transform,color,background-color] active:scale-95 cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-[transform,color,background-color] active:scale-95 cursor-pointer ${
                     selected
                       ? 'bg-trip-gradient shadow-xs'
                       : 'bg-subtle text-muted-foreground hover:text-foreground'
@@ -284,12 +285,13 @@ export function TransferForm({
               className="w-full h-10 px-3 rounded-2xl bg-subtle text-xs font-money outline-none"
             />
           </div>
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1">
             <label className="text-xs font-bold text-muted-foreground">Account</label>
-            <select
+            <Select
               value={accountId}
               onChange={(e) => setAccountId(e.target.value)}
-              className="w-full h-10 px-3 rounded-2xl bg-subtle text-xs outline-none"
+              wrapperClassName="w-full"
+              className="h-10 pl-3 rounded-2xl bg-subtle text-xs"
             >
               <option value="">None</option>
               {activeAccounts.map((a) => (
@@ -297,7 +299,7 @@ export function TransferForm({
                   {a.name} ({a.billingCurrency})
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
 

@@ -2,6 +2,7 @@ import { Banknote, Smartphone, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Select } from '@/components/ui/Select';
 import { useToast } from '@/components/ui/Toast';
 import { deleteWallet, saveWallet } from '@/db';
 import {
@@ -143,17 +144,18 @@ export function WalletForm({ tripData, existing, onDone }: WalletFormProps) {
           </div>
           <div className="space-y-1">
             <label className="text-xs font-bold text-muted-foreground">Currency</label>
-            <select
+            <Select
               value={currency}
               onChange={(e) => handleCurrencyChange(e.target.value)}
-              className="w-full h-11 px-2.5 rounded-2xl bg-subtle font-money text-sm font-bold outline-none focus:ring-2 focus:ring-primary"
+              wrapperClassName="w-full"
+              className="h-11 pl-3 rounded-2xl bg-subtle font-money text-sm font-bold focus:ring-2 focus:ring-primary"
             >
               {COMMON_CURRENCIES.map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.code}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
 

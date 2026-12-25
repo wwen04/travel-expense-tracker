@@ -339,10 +339,21 @@ export function SpendingTab({ tripData, ledger, palette, onOpenSheet }: Spending
 
               {chartView === 'bars' && dailyData.length > 0 && activeBar && (
                 <div className="pb-1">
-                  <div className="flex items-end justify-between gap-1.5 h-44 pt-8 px-1 overflow-x-auto no-scrollbar">
+                  <div
+                    className={`flex items-end justify-between gap-1.5 h-44 pt-8 px-1 overflow-x-auto no-scrollbar ${
+                      dailyData.length > 6 ? 'mask-fade-x pr-6' : ''
+                    }`}
+                  >
                     {dailyData.map((d, idx) => {
                       const pct = Math.max(12, Math.round((Math.max(0, d.sgd) / maxDailyVal) * 100));
                       const isSel = d.date === activeBar.date;
+                      const isFirst = idx === 0;
+                      const isLast = idx === dailyData.length - 1;
+                      const pillAlign = isFirst
+                        ? 'left-0'
+                        : isLast
+                          ? 'right-0'
+                          : 'left-1/2 -translate-x-1/2';
                       return (
                         <button
                           key={d.date}
@@ -352,7 +363,7 @@ export function SpendingTab({ tripData, ledger, palette, onOpenSheet }: Spending
                         >
                           {isSel && (
                             <div
-                              className="absolute -top-7 px-2 py-0.5 rounded-lg text-white text-xs font-bold whitespace-nowrap shadow-sm font-amount"
+                              className={`absolute -top-7 ${pillAlign} px-2 py-0.5 rounded-lg text-white text-xs font-bold whitespace-nowrap shadow-sm font-amount z-10`}
                               style={{ backgroundColor: palette.accent }}
                             >
                               {formatSGD(d.bigSgd, { showCode: false })}

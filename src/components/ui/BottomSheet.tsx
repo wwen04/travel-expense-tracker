@@ -88,7 +88,7 @@ export function BottomSheet({
               <div className="pt-2.5 pb-1 flex justify-center sm:hidden">
                 <div className="w-10 h-1 rounded-full bg-subtle" />
               </div>
-              <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2.5">
+              <div className="px-3.5 py-3 border-b border-border flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
                   {title && <h2 className="text-base font-extrabold tracking-tight truncate">{title}</h2>}
                   {headerExtra}

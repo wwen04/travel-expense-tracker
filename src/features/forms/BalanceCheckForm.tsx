@@ -144,7 +144,7 @@ export function BalanceCheckForm({
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         {/* Wallet Chips + Date */}
         <div className="space-y-2">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar mask-fade-x pr-6 pb-0.5">
             {wallets.map((w) => {
               const selected = w.id === walletId;
               return (
@@ -152,7 +152,7 @@ export function BalanceCheckForm({
                   key={w.id}
                   type="button"
                   onClick={() => setWalletId(w.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold transition-[transform,color,background-color] active:scale-95 cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-[transform,color,background-color] active:scale-95 cursor-pointer ${
                     selected
                       ? 'bg-trip-gradient shadow-xs'
                       : 'bg-subtle text-muted-foreground hover:text-foreground'
