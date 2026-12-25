@@ -60,6 +60,7 @@ interface SlidingSegmentedProps<T extends string> {
   options: SlidingSegmentedOption<T>[];
   value: T;
   onChange: (next: T) => void;
+  fit?: 'equal' | 'auto';
   className?: string;
   pillClassName?: string;
   pillStyle?: CSSProperties;
@@ -72,16 +73,25 @@ export function SlidingSegmented<T extends string>({
   options,
   value,
   onChange,
+  fit = 'equal',
   className,
   pillClassName,
   pillStyle,
   buttonClassName,
   activeTextClassName,
 }: SlidingSegmentedProps<T>) {
+  const isAuto = fit === 'auto';
   return (
     <div
-      className={cn('grid gap-1 p-1 rounded-[18px] bg-subtle', className)}
-      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+      className={cn(
+        isAuto ? 'flex items-center gap-0.5 p-1 rounded-[18px] bg-subtle' : 'grid gap-1 p-1 rounded-[18px] bg-subtle',
+        className,
+      )}
+      style={
+        isAuto
+          ? undefined
+          : { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }
+      }
     >
       {options.map((opt) => {
         const isActive = opt.value === value;
@@ -91,7 +101,8 @@ export function SlidingSegmented<T extends string>({
             type="button"
             onClick={() => onChange(opt.value)}
             className={cn(
-              'relative py-2 px-2 rounded-[14px] text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5',
+              'relative py-2 px-2 rounded-[14px] text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap',
+              isAuto && 'flex-auto',
               isActive
                 ? activeTextClassName ?? 'text-foreground'
                 : 'text-muted-foreground hover:text-foreground',
@@ -109,7 +120,7 @@ export function SlidingSegmented<T extends string>({
                 style={pillStyle}
               />
             )}
-            <span className="relative z-10 inline-flex items-center gap-1.5 truncate">
+            <span className="relative z-10 inline-flex items-center gap-1.5">
               {opt.label}
               {opt.badge}
             </span>

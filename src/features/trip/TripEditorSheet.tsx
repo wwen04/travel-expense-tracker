@@ -1,10 +1,11 @@
 import { Plus, Trash2, X } from 'lucide-react';
 import { m } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Accordion, SPRING_PILL } from '@/components/ui/MotionPrimitives';
+import { Select } from '@/components/ui/Select';
 import { useToast } from '@/components/ui/Toast';
 import { deleteTrip, saveTrip, useDefaultMyrRate } from '@/db';
 import {
@@ -14,7 +15,7 @@ import {
   type DecimalString,
   type Trip,
 } from '@/domain';
-import { getTripPalette, TRIP_PALETTES } from '@/lib/palettes';
+import { getTripPalette, TRIP_PALETTE_MAP, TRIP_PALETTES } from '@/lib/palettes';
 
 const EMOJI_CHOICES = [
   '✈️',
@@ -200,9 +201,22 @@ export function TripEditorSheet({
     onDeleted?.();
   }
 
+  const activePalette = TRIP_PALETTE_MAP[themeId] ?? TRIP_PALETTES[0];
+  const sheetThemeVars = {
+    '--brand': activePalette.accent,
+    '--brand-fg': '#ffffff',
+    '--brand-soft': activePalette.accentSoft,
+    '--trip-gradient': activePalette.badgeBg,
+  } as CSSProperties;
+
   return (
     <>
-      <BottomSheet open={open} onClose={onClose} title={trip ? 'Edit trip' : 'New trip'}>
+      <BottomSheet
+        open={open}
+        onClose={onClose}
+        title={trip ? 'Edit trip' : 'New trip'}
+        panelStyle={sheetThemeVars}
+      >
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           {/* Palette Color Swatches */}
           <div className="space-y-1.5">
@@ -275,14 +289,14 @@ export function TripEditorSheet({
                   >
                     {idx > 0 && <span className="opacity-60">→</span>}
                     {p}
-                    <button
-                      type="button"
-                      onClick={() => removePlace(idx)}
-                      aria-label={`Remove ${p}`}
-                      className="ml-0.5 hover:opacity-70 cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => removePlace(idx)}
+                        aria-label={`Remove ${p}`}
+                        className="p-1 -mr-1 hover:opacity-70 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
                   </span>
                 ))}
               </div>
@@ -358,19 +372,20 @@ export function TripEditorSheet({
               </div>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <label className="text-xs font-bold text-muted-foreground">Default Currency</label>
-              <select
+              <Select
                 value={defaultCurrency}
                 onChange={(e) => setDefaultCurrency(e.target.value)}
-                className="w-full h-11 px-3 rounded-2xl bg-subtle text-sm font-money font-bold outline-none focus:ring-2 focus:ring-primary"
+                wrapperClassName="w-full"
+                className="h-11 pl-3.5 rounded-2xl bg-subtle text-sm font-money font-bold focus:ring-2 focus:ring-primary"
               >
                 {COMMON_CURRENCIES.map((c) => (
                   <option key={c.code} value={c.code}>
-                    {c.code} — {c.name}
+                    {c.code}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
 
@@ -436,7 +451,7 @@ export function TripEditorSheet({
             <div className="space-y-2">
               {rates.map((r, idx) => (
                 <div key={r.code} className="flex items-center gap-2">
-                  <div className="flex-1 flex items-center rounded-2xl bg-subtle px-3.5 h-10 gap-2">
+                  <div className="flex-1 flex items-center rounded-2xl bg-subtle px-3.5 h-11 gap-2">
                     <span className="text-xs text-muted-foreground shrink-0">1 SGD =</span>
                     <input
                       type="text"
@@ -444,7 +459,7 @@ export function TripEditorSheet({
                       placeholder="rate"
                       value={r.value}
                       onChange={(e) => updateRateRow(idx, e.target.value)}
-                      className="w-full bg-transparent font-money text-sm font-bold outline-none"
+                      className="w-full h-full bg-transparent font-money text-sm font-bold outline-none"
                     />
                     <span className="text-xs font-money font-bold text-muted-foreground">
                       {r.code}
@@ -455,7 +470,7 @@ export function TripEditorSheet({
                       type="button"
                       onClick={() => removeRateRow(idx)}
                       aria-label={`Remove ${r.code} rate`}
-                      className="p-2 rounded-xl text-muted-foreground hover:text-owe cursor-pointer"
+                      className="p-2.5 rounded-xl text-muted-foreground hover:text-owe cursor-pointer"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -464,10 +479,10 @@ export function TripEditorSheet({
               ))}
             </div>
             <div className="flex items-center gap-2">
-              <select
+              <Select
                 value={newRateCode}
                 onChange={(e) => setNewRateCode(e.target.value)}
-                className="h-9 px-3 rounded-xl bg-subtle text-xs font-money font-bold outline-none"
+                className="h-9 pl-3 rounded-xl bg-subtle text-xs font-money font-bold"
               >
                 {COMMON_CURRENCIES.filter(
                   (c) => c.code !== 'SGD' && !rates.some((r) => r.code === c.code),
@@ -476,7 +491,7 @@ export function TripEditorSheet({
                     {c.code}
                   </option>
                 ))}
-              </select>
+              </Select>
               <Button variant="secondary" size="sm" onClick={handleAddRateRow}>
                 <Plus className="w-3.5 h-3.5" />
                 Add Rate

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { getCategoryIcon } from '@/components/ui/CategoryBadge';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Accordion } from '@/components/ui/MotionPrimitives';
+import { Select } from '@/components/ui/Select';
 import { useToast } from '@/components/ui/Toast';
 import { deleteExpense, saveExpense } from '@/db';
 import {
@@ -348,19 +349,19 @@ export function ExpenseForm({
               onChange={(e) => setTotalText(e.target.value)}
               className="w-44 text-center bg-transparent font-amount text-3xl font-extrabold tracking-tight outline-none placeholder:text-muted-foreground/40"
             />
-            <select
+            <Select
               aria-label="Currency"
               value={currency}
               disabled={paidBy === 'me' && selectedWallet !== undefined}
               onChange={(e) => setCurrency(e.target.value)}
-              className="h-9 px-2.5 rounded-xl bg-surface border border-border font-money text-xs font-bold outline-none disabled:opacity-70 cursor-pointer"
+              className="h-9 pl-2.5 rounded-xl bg-surface border border-border font-money text-xs font-bold disabled:opacity-70"
             >
               {COMMON_CURRENCIES.map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.code}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
 
@@ -501,14 +502,14 @@ export function ExpenseForm({
                     </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 min-w-0">
                   <input
                     type="text"
                     inputMode="decimal"
                     placeholder="Your share"
                     value={shareText}
                     onChange={(e) => setShareText(e.target.value)}
-                    className="flex-1 h-10 px-3 rounded-xl bg-subtle font-money text-sm font-bold outline-none focus:ring-2 focus:ring-primary"
+                    className="flex-1 min-w-0 h-10 px-3 rounded-xl bg-subtle font-money text-sm font-bold outline-none focus:ring-2 focus:ring-primary"
                   />
                   {equalSplitMinor !== null && (
                     <Button
@@ -562,24 +563,24 @@ export function ExpenseForm({
 
         {/* Description & Date */}
         <div className="grid grid-cols-5 gap-2">
-          <div className="col-span-3 space-y-1">
+          <div className="col-span-3 min-w-0 space-y-1">
             <label className="text-xs font-bold text-muted-foreground">Description</label>
             <input
               type="text"
               placeholder={CATEGORY_MAP[category].label}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full h-11 px-3.5 rounded-2xl bg-subtle text-sm outline-none focus:ring-2 focus:ring-primary"
+              className="w-full min-w-0 h-11 px-3.5 rounded-2xl bg-subtle text-sm outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
-          <div className="col-span-2 space-y-1">
+          <div className="col-span-2 min-w-0 space-y-1">
             <label className="text-xs font-bold text-muted-foreground">Date</label>
             <input
               type="date"
               required
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full h-11 px-2.5 rounded-2xl bg-subtle text-xs font-money outline-none focus:ring-2 focus:ring-primary"
+              className="w-full min-w-0 h-11 px-2 rounded-2xl bg-subtle text-xs font-money outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
         </div>
@@ -588,13 +589,13 @@ export function ExpenseForm({
         <div className="space-y-1.5">
           <label className="text-xs font-bold text-muted-foreground">Place</label>
           {trip.places && trip.places.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pb-0.5">
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar mask-fade-x pr-6 pb-0.5">
               {trip.places.map((p) => (
                 <button
                   key={p}
                   type="button"
                   onClick={() => handlePlaceChange(place === p ? '' : p)}
-                  className={`px-2.5 py-1 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
                     place === p
                       ? 'bg-primary-soft text-primary'
                       : 'bg-subtle text-muted-foreground'
@@ -681,8 +682,8 @@ export function ExpenseForm({
         <Accordion open={category === 'accommodation'}>
           <div className="p-3.5 rounded-2xl bg-subtle/70 border border-border space-y-2.5">
             <div className="text-xs font-extrabold">Stay Details</div>
-            <div className="grid grid-cols-3 gap-2">
-              <div className="space-y-1">
+            <div className="grid grid-cols-[2fr_1fr_1fr] gap-2">
+              <div className="min-w-0 space-y-1">
                 <label className="text-[11px] font-bold text-muted-foreground block">City</label>
                 <input
                   type="text"
@@ -693,10 +694,10 @@ export function ExpenseForm({
                     setStayCity(e.target.value);
                     setStayCityTouched(true);
                   }}
-                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-semibold outline-none focus:ring-2 focus:ring-primary"
+                  className="w-full min-w-0 h-9 px-2.5 rounded-xl bg-surface text-xs font-semibold outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <label className="text-[11px] font-bold text-muted-foreground block">Nights</label>
                 <input
                   type="number"
@@ -704,10 +705,10 @@ export function ExpenseForm({
                   min={1}
                   value={stayNights}
                   onChange={(e) => setStayNights(Number(e.target.value) || 1)}
-                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-money font-bold outline-none focus:ring-2 focus:ring-primary"
+                  className="w-full min-w-0 h-9 px-2.5 rounded-xl bg-surface text-xs font-money font-bold outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <label className="text-[11px] font-bold text-muted-foreground block">Pax</label>
                 <input
                   type="number"
@@ -715,7 +716,7 @@ export function ExpenseForm({
                   min={1}
                   value={stayGuests}
                   onChange={(e) => setStayGuests(Number(e.target.value) || 1)}
-                  className="w-full h-9 px-2.5 rounded-xl bg-surface text-xs font-money font-bold outline-none focus:ring-2 focus:ring-primary"
+                  className="w-full min-w-0 h-9 px-2.5 rounded-xl bg-surface text-xs font-money font-bold outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
             </div>

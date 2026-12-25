@@ -127,10 +127,11 @@ export function QuickAddSheet({
         !isEditing && !isShowingWalletForm ? (
           <SlidingSegmented<QuickAddTab>
             layoutId="quick-add-tabs"
+            fit="auto"
             value={tab}
             onChange={setTab}
             options={tabs}
-            buttonClassName="py-1.5 text-[11px]"
+            buttonClassName="py-1.5 px-2 text-[11px]"
             pillClassName="shadow-xs"
             pillStyle={{ background: palette.badgeBg }}
             activeTextClassName="text-white"

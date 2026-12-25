@@ -263,7 +263,7 @@ export function SettingsPage() {
                 value={myrInput}
                 onChange={(e) => setMyrInput(e.target.value)}
                 aria-label="Default MYR rate"
-                className="w-full bg-transparent font-money text-sm font-bold outline-none"
+                className="w-full h-full bg-transparent font-money text-sm font-bold outline-none"
               />
               <span className="text-xs font-bold text-muted-foreground">MYR</span>
             </div>
@@ -325,7 +325,7 @@ export function SettingsPage() {
                       type="button"
                       onClick={() => void archiveAccount(acct.id, true)}
                       title="Archive account"
-                      className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-subtle cursor-pointer"
+                      className="p-2.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-subtle cursor-pointer"
                     >
                       <Archive className="w-4 h-4" />
                     </button>
@@ -333,7 +333,7 @@ export function SettingsPage() {
                       type="button"
                       onClick={() => setDeleteTarget(acct)}
                       title="Delete account"
-                      className="p-2 rounded-xl text-muted-foreground hover:text-owe hover:bg-subtle cursor-pointer"
+                      className="p-2.5 rounded-xl text-muted-foreground hover:text-owe hover:bg-subtle cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
