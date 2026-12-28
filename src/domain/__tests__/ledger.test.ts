@@ -745,4 +745,368 @@ describe('computeTripLedger', () => {
     });
     expect(validBackup.success).toBe(true);
   });
+
+  it('settles 1M VND (~SGD 100) cleanly for SGD 99 or SGD 101 in both directions', () => {
+    const wallet: Wallet = {
+      id: 'w-cash',
+      tripId: 'trip-vn',
+      name: 'VND Cash',
+      kind: 'cash',
+      currency: 'VND',
+      openingBalance: 0,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+
+    // Case A: I owe 1M VND (~SGD 100 at trip rate 10,000)
+    const oweTrip = baseTrip({ rates: { MYR: '3.30', VND: '10000' } });
+    const oweExpense = {
+      id: 'e-owe',
+      tripId: 'trip-vn',
+      date: '2026-12-19',
+      category: 'food' as const,
+      description: 'Group Dinner',
+      currency: 'VND',
+      share: 1_000_000,
+      paidBy: 'friend' as const,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+
+    for (const [paidMinor, expectedAdj, expectedTotal] of [
+      [9_900, '-1', '99'],
+      [10_100, '1', '101'],
+    ] as const) {
+      const ledger = computeTripLedger(
+        {
+          trip: oweTrip,
+          wallets: [],
+          transfers: [],
+          expenses: [oweExpense],
+          balanceChecks: [],
+          settlements: [
+            {
+              id: 'st-1',
+              tripId: 'trip-vn',
+              date: '2026-12-23',
+              direction: 'paid',
+              amount: paidMinor,
+              currency: 'SGD',
+              cleared: [{ currency: 'VND', amount: -1_000_000 }],
+              createdAt: NOW,
+              updatedAt: NOW,
+            },
+          ],
+        },
+        ACCOUNTS,
+      );
+
+      expect(ledger.group.remainingLocal).toEqual({});
+      expect(ledger.group.isSettled).toBe(true);
+      expectClose(ledger.group.unsettledSGD, new Big(0));
+      expectClose(ledger.group.adjustmentSGD, new Big(expectedAdj));
+      expectClose(ledger.totalSGD, new Big(expectedTotal));
+    }
+
+    // Case B: Friends owe me 1M VND (~SGD 100 funded into cash wallet)
+    for (const [recMinor, expectedAdj, expectedTotal] of [
+      [9_900, '1', '1'],
+      [10_100, '-1', '-1'],
+    ] as const) {
+      const ledger = computeTripLedger(
+        {
+          trip: oweTrip,
+          wallets: [wallet],
+          transfers: [
+            {
+              id: 'tr-1',
+              tripId: 'trip-vn',
+              walletId: 'w-cash',
+              date: '2026-12-18',
+              type: 'fund',
+              homeAmount: 10_000, // SGD 100
+              homeCurrency: 'SGD',
+              localAmount: 1_000_000,
+              createdAt: NOW,
+              updatedAt: NOW,
+            },
+          ],
+          expenses: [
+            {
+              id: 'e-owed',
+              tripId: 'trip-vn',
+              date: '2026-12-19',
+              category: 'food',
+              description: 'Fronted Dinner',
+              currency: 'VND',
+              share: 0,
+              paidBy: 'me',
+              payment: { method: 'wallet', walletId: 'w-cash', total: 1_000_000 },
+              createdAt: NOW,
+              updatedAt: NOW,
+            },
+          ],
+          balanceChecks: [],
+          settlements: [
+            {
+              id: 'st-1',
+              tripId: 'trip-vn',
+              date: '2026-12-23',
+              direction: 'received',
+              amount: recMinor,
+              currency: 'SGD',
+              cleared: [{ currency: 'VND', amount: 1_000_000 }],
+              createdAt: NOW,
+              updatedAt: NOW,
+            },
+          ],
+        },
+        ACCOUNTS,
+      );
+
+      expect(ledger.group.remainingLocal).toEqual({});
+      expect(ledger.group.isSettled).toBe(true);
+      expectClose(ledger.group.unsettledSGD, new Big(0));
+      expectClose(ledger.group.adjustmentSGD, new Big(expectedAdj));
+      expectClose(ledger.totalSGD, new Big(expectedTotal));
+    }
+  });
+
+  it('supports pre-trip settlement, new trip expenses, and partial multi-person settlements', () => {
+    const trip = baseTrip({ rates: { MYR: '3.30', VND: '10000' } });
+
+    const preTripExpenses = [
+      // Friend paid my flight SGD 300
+      {
+        id: 'e-flight',
+        tripId: 'trip-vn',
+        date: '2026-10-01',
+        category: 'flights' as const,
+        description: 'Flight',
+        currency: 'SGD',
+        share: 30_000,
+        paidBy: 'friend' as const,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      // I paid hotel SGD 400 (my share 200, friends' share 200)
+      {
+        id: 'e-hotel',
+        tripId: 'trip-vn',
+        date: '2026-10-02',
+        category: 'accommodation' as const,
+        description: 'Hotel',
+        currency: 'SGD',
+        share: 20_000,
+        paidBy: 'me' as const,
+        payment: { method: 'account' as const, accountId: 'dbs', total: 40_000 },
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+    ];
+
+    const preTripSettlement = {
+      id: 'st-pre',
+      tripId: 'trip-vn',
+      date: '2026-10-05',
+      direction: 'paid' as const,
+      amount: 10_000, // SGD 100
+      currency: 'SGD' as const,
+      cleared: [{ currency: 'SGD', amount: -10_000 }],
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+
+    // 1. After pre-trip settlement -> Settled!
+    const l1 = computeTripLedger(
+      {
+        trip,
+        wallets: [],
+        transfers: [],
+        expenses: preTripExpenses,
+        balanceChecks: [],
+        settlements: [preTripSettlement],
+      },
+      ACCOUNTS,
+    );
+    expect(l1.group.remainingLocal).toEqual({});
+    expect(l1.group.isSettled).toBe(true);
+    expectClose(l1.group.unsettledSGD, new Big(0));
+    expectClose(l1.group.adjustmentSGD, new Big(0));
+
+    // 2. During trip: friend pays 1M VND dinner (~SGD 100) -> reopens ONLY VND!
+    const tripDinner = {
+      id: 'e-dinner',
+      tripId: 'trip-vn',
+      date: '2026-12-19',
+      category: 'food' as const,
+      description: 'Trip Dinner',
+      currency: 'VND',
+      share: 1_000_000,
+      paidBy: 'friend' as const,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+
+    const l2 = computeTripLedger(
+      {
+        trip,
+        wallets: [],
+        transfers: [],
+        expenses: [...preTripExpenses, tripDinner],
+        balanceChecks: [],
+        settlements: [preTripSettlement],
+      },
+      ACCOUNTS,
+    );
+    expect(l2.group.remainingLocal).toEqual({ VND: -1_000_000 });
+    expect(l2.group.isSettled).toBe(false);
+    expectClose(l2.group.unsettledSGD, new Big(-100));
+    expectClose(l2.group.adjustmentSGD, new Big(0));
+
+    // 3. Partial settlement #1 to Alice: clear 400k VND, paid SGD 39.50
+    const aliceSettlement = {
+      id: 'st-alice',
+      tripId: 'trip-vn',
+      date: '2026-12-23',
+      direction: 'paid' as const,
+      amount: 3_950,
+      currency: 'SGD' as const,
+      cleared: [{ currency: 'VND', amount: -400_000 }],
+      note: 'Alice',
+      createdAt: NOW + 1,
+      updatedAt: NOW + 1,
+    };
+
+    const l3 = computeTripLedger(
+      {
+        trip,
+        wallets: [],
+        transfers: [],
+        expenses: [...preTripExpenses, tripDinner],
+        balanceChecks: [],
+        settlements: [preTripSettlement, aliceSettlement],
+      },
+      ACCOUNTS,
+    );
+    expect(l3.group.remainingLocal).toEqual({ VND: -600_000 });
+    expect(l3.group.isSettled).toBe(false);
+    expectClose(l3.group.unsettledSGD, new Big(-60));
+    expectClose(l3.group.adjustmentSGD, new Big('-0.50'));
+    // Spending stays untouched (500 bookings + 100 dinner = 600)
+    expectClose(l3.spending.spentSoFarSGD, new Big(600));
+    // Total out = 400 hotel + 100 pre-trip + 39.50 Alice = 539.50 = 600 - 60 - 0.50
+    expectClose(l3.totalSGD, new Big('539.50'));
+
+    // 4. Final settlement #2 to Bob: clear remaining 600k VND, paid SGD 59.50
+    const bobSettlement = {
+      id: 'st-bob',
+      tripId: 'trip-vn',
+      date: '2026-12-24',
+      direction: 'paid' as const,
+      amount: 5_950,
+      currency: 'SGD' as const,
+      cleared: [{ currency: 'VND', amount: -600_000 }],
+      note: 'Bob',
+      createdAt: NOW + 2,
+      updatedAt: NOW + 2,
+    };
+
+    const l4 = computeTripLedger(
+      {
+        trip,
+        wallets: [],
+        transfers: [],
+        expenses: [...preTripExpenses, tripDinner],
+        balanceChecks: [],
+        settlements: [preTripSettlement, aliceSettlement, bobSettlement],
+      },
+      ACCOUNTS,
+    );
+    expect(l4.group.remainingLocal).toEqual({});
+    expect(l4.group.isSettled).toBe(true);
+    expectClose(l4.group.unsettledSGD, new Big(0));
+    expectClose(l4.group.adjustmentSGD, new Big(-1));
+    expectClose(l4.totalSGD, new Big(599));
+  });
+
+  it('handles mixed-sign multi-currency settlement and ad-hoc settlements when already settled', () => {
+    const trip = baseTrip({ rates: { MYR: '3.30', VND: '20000' } });
+
+    // Friends owe +20 SGD, we owe -1,000,000 VND (~-50 SGD) -> net we owe ~30 SGD
+    const ledger = computeTripLedger(
+      {
+        trip,
+        wallets: [],
+        transfers: [],
+        expenses: [
+          {
+            id: 'e-1',
+            tripId: 'trip-vn',
+            date: '2026-12-18',
+            category: 'transport',
+            description: 'Airport Grab',
+            currency: 'SGD',
+            share: 2_000,
+            paidBy: 'me',
+            payment: { method: 'account', accountId: 'dbs', total: 4_000 },
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+          {
+            id: 'e-2',
+            tripId: 'trip-vn',
+            date: '2026-12-19',
+            category: 'food',
+            description: 'Dinner',
+            currency: 'VND',
+            share: 1_000_000,
+            paidBy: 'friend',
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+        balanceChecks: [],
+        settlements: [
+          // Single PayNow of SGD 29 clears BOTH +20 SGD and -1M VND
+          {
+            id: 'st-1',
+            tripId: 'trip-vn',
+            date: '2026-12-23',
+            direction: 'paid',
+            amount: 2_900,
+            currency: 'SGD',
+            cleared: [
+              { currency: 'SGD', amount: 2_000 },
+              { currency: 'VND', amount: -1_000_000 },
+            ],
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+          // Extra ad-hoc settlement when already settled (clears: [])
+          {
+            id: 'st-2',
+            tripId: 'trip-vn',
+            date: '2026-12-24',
+            direction: 'received',
+            amount: 500,
+            currency: 'SGD',
+            cleared: [],
+            note: 'Late adjustment',
+            createdAt: NOW + 1,
+            updatedAt: NOW + 1,
+          },
+        ],
+      },
+      ACCOUNTS,
+    );
+
+    expect(ledger.group.remainingLocal).toEqual({});
+    expect(ledger.group.isSettled).toBe(true);
+    expectClose(ledger.group.unsettledSGD, new Big(0));
+    // G = 20 - 50 = -30; S = 5 - 29 = -24; G - S = -6
+    expectClose(ledger.group.adjustmentSGD, new Big(-6));
+    // Total = 40 (account) - (-24) = 64; spent = 20 + 50 = 70; 70 + (-6) = 64
+    expectClose(ledger.totalSGD, new Big(64));
+  });
 });

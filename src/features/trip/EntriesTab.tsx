@@ -314,6 +314,15 @@ export function EntriesTab({
                 const s = entry.item;
                 const sgd = toSGD(s.amount, s.currency, trip.rates, s.rateOverride);
                 const isRec = s.direction === 'received';
+                const clearedSummary =
+                  s.cleared && s.cleared.length > 0
+                    ? `Clears ${s.cleared
+                        .map((item) =>
+                          formatMoney(Math.abs(item.amount), item.currency, { compact: true }),
+                        )
+                        .join(' · ')}`
+                    : null;
+                const settlementMeta = [clearedSummary, s.note].filter(Boolean).join(' · ');
                 return (
                   <button
                     key={`st-${s.id}`}
@@ -327,8 +336,10 @@ export function EntriesTab({
                         <div className="text-xs font-bold truncate">
                           Settlement {isRec ? 'received' : 'paid'}
                         </div>
-                        {s.note && (
-                          <div className="text-xs text-muted-foreground truncate">{s.note}</div>
+                        {settlementMeta && (
+                          <div className="text-xs text-muted-foreground truncate">
+                            {settlementMeta}
+                          </div>
                         )}
                       </div>
                     </div>

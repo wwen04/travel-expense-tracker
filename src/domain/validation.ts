@@ -143,6 +143,11 @@ export const expenseSchema = z
     path: ['payment'],
   });
 
+export const settlementClearedItemSchema = z.object({
+  currency: currencyCodeSchema,
+  amount: minorSchema.refine((v) => v !== 0, 'Cleared amount must be non-zero'),
+});
+
 export const settlementSchema = z.object({
   id: z.string().min(1),
   tripId: z.string().min(1),
@@ -150,6 +155,7 @@ export const settlementSchema = z.object({
   direction: z.enum(['received', 'paid']),
   amount: minorSchema.positive(),
   currency: homeCurrencySchema,
+  cleared: z.array(settlementClearedItemSchema).optional(),
   rateOverride: positiveDecimalStringSchema.optional(),
   note: z.string().optional(),
   createdAt: z.number(),

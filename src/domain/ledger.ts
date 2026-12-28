@@ -331,11 +331,12 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
     }
   }
 
-  function resolveSgdPerUnit(
+  const warnedMissingRateCurrencies = new Set<CurrencyCode>();
+
+  function lookupSgdPerUnit(
     currency: CurrencyCode,
-    rateOverride: DecimalString | undefined,
-    entityId: ID,
-  ): Big {
+    rateOverride?: DecimalString,
+  ): Big | null {
     const cur = currency.toUpperCase();
     if (cur === 'SGD') {
       return new Big(1);
@@ -358,6 +359,20 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
     if (fromTrip) {
       return fromTrip;
     }
+    return null;
+  }
+
+  function resolveSgdPerUnit(
+    currency: CurrencyCode,
+    rateOverride: DecimalString | undefined,
+    entityId: ID,
+  ): Big {
+    const cur = currency.toUpperCase();
+    const found = lookupSgdPerUnit(cur, rateOverride);
+    if (found) {
+      return found;
+    }
+    warnedMissingRateCurrencies.add(cur);
     warnings.push({
       code: 'missing_rate',
       message: `Missing exchange rate for ${cur}`,
@@ -379,6 +394,8 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
 
   const owedLocal: Record<CurrencyCode, Minor> = {};
   const oweLocal: Record<CurrencyCode, Minor> = {};
+  const owedSGDByCur = new Map<CurrencyCode, Big>();
+  const oweSGDByCur = new Map<CurrencyCode, Big>();
 
   let totalAccountPaymentSGD = ZERO;
   let totalOwedSGD = ZERO;
@@ -508,6 +525,12 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
 
     totalOwedSGD = totalOwedSGD.plus(owedSGD);
     totalOweSGD = totalOweSGD.plus(oweSGD);
+    if (!owedSGD.eq(0)) {
+      owedSGDByCur.set(cur, (owedSGDByCur.get(cur) ?? ZERO).plus(owedSGD));
+    }
+    if (!oweSGD.eq(0)) {
+      oweSGDByCur.set(cur, (oweSGDByCur.get(cur) ?? ZERO).plus(oweSGD));
+    }
 
     byDayMap.set(e.date, (byDayMap.get(e.date) ?? ZERO).plus(shareSGD));
     if (!isBookingCategory(e.category)) {
@@ -546,6 +569,8 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
   // ---------------------------------------------------------------------------
   let receivedSgd = ZERO;
   let paidSgd = ZERO;
+  let hasLegacySettlement = false;
+  const clearedLocal: Record<CurrencyCode, Minor> = {};
 
   for (const s of settlements) {
     const res = toSGD(s.amount, s.currency, trip.rates, s.rateOverride);
@@ -562,6 +587,22 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
     } else {
       paidSgd = paidSgd.plus(res.sgd);
     }
+
+    if (s.cleared === undefined) {
+      hasLegacySettlement = true;
+    } else {
+      for (const item of s.cleared) {
+        if (item.amount === 0) continue;
+        const cur = item.currency.toUpperCase();
+        clearedLocal[cur] = (clearedLocal[cur] ?? 0) + item.amount;
+      }
+    }
+  }
+
+  for (const key of Object.keys(clearedLocal)) {
+    if (clearedLocal[key] === 0) {
+      delete clearedLocal[key];
+    }
   }
 
   // S = received - paid (received reduces totalSGD; paid increases totalSGD)
@@ -570,19 +611,75 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
   const netValuedSGD = totalOwedSGD.minus(totalOweSGD);
   const groupDeltaSGD = netValuedSGD.minus(settledSGD);
 
-  // If net local balances cancel to 0 across all currencies (and net SGD is ~0), we're already square
-  const hasUnsettledNet =
-    Object.keys(netLocal).length > 0 || netValuedSGD.abs().gte('0.005');
-  const isSettled = settlements.length > 0 || !hasUnsettledNet;
-
+  const remainingLocal: Record<CurrencyCode, Minor> = {};
+  const remainingValuedSGD: Record<CurrencyCode, Big> = {};
   let unsettledSGD = ZERO;
   let adjustmentSGD = ZERO;
-  if (isSettled) {
+  let isSettled = true;
+
+  if (hasLegacySettlement) {
+    // Legacy one-shot settlement (pre-itemized): treat entire group balance as settled
     adjustmentSGD = groupDeltaSGD;
-    byCategory.settlementAdjustment = adjustmentSGD;
+    isSettled = true;
   } else {
-    unsettledSGD = groupDeltaSGD;
-    byCategory.unsettledGroup = unsettledSGD;
+    const allGroupCurrencies = new Set([
+      ...Object.keys(netLocal),
+      ...Object.keys(clearedLocal),
+    ]);
+    for (const cur of allGroupCurrencies) {
+      const clearedForCur = clearedLocal[cur] ?? 0;
+      const rem = (netLocal[cur] ?? 0) - clearedForCur;
+      if (rem === 0) continue;
+      remainingLocal[cur] = rem;
+      let remSGD: Big;
+      if (clearedForCur === 0) {
+        // Untouched by settlements: preserve exact expense-side valuation
+        remSGD = (owedSGDByCur.get(cur) ?? ZERO).minus(oweSGDByCur.get(cur) ?? ZERO);
+      } else {
+        const rate = lookupSgdPerUnit(cur);
+        if (rate) {
+          remSGD = fromMinor(rem, cur).times(rate);
+        } else {
+          if (!warnedMissingRateCurrencies.has(cur)) {
+            warnedMissingRateCurrencies.add(cur);
+            warnings.push({
+              code: 'missing_rate',
+              message: `Missing exchange rate for ${cur}`,
+              currency: cur,
+            });
+          }
+          remSGD = ZERO;
+        }
+      }
+      remainingValuedSGD[cur] = remSGD;
+      unsettledSGD = unsettledSGD.plus(remSGD);
+    }
+
+    isSettled = Object.keys(remainingLocal).length === 0;
+    adjustmentSGD = groupDeltaSGD.minus(unsettledSGD);
+  }
+
+  byCategory.unsettledGroup = unsettledSGD;
+  byCategory.settlementAdjustment = adjustmentSGD;
+
+  // Collect resolved SGD-per-unit rates for UI previews (e.g. SettlementForm)
+  const currencyRates: Record<CurrencyCode, Big> = {};
+  const rateCandidateCurrencies = new Set<CurrencyCode>([
+    'SGD',
+    ...Object.keys(trip.rates).map((c) => c.toUpperCase()),
+    ...walletRateByCurrency.keys(),
+    ...billedRateByCurrency.keys(),
+    ...Object.keys(netLocal),
+    ...Object.keys(clearedLocal),
+  ]);
+  if (trip.defaultCurrency) {
+    rateCandidateCurrencies.add(trip.defaultCurrency.toUpperCase());
+  }
+  for (const cur of rateCandidateCurrencies) {
+    const rate = lookupSgdPerUnit(cur);
+    if (rate) {
+      currencyRates[cur] = rate;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -655,12 +752,16 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
       owedLocal,
       oweLocal,
       netLocal,
+      clearedLocal,
+      remainingLocal,
+      remainingValuedSGD,
       netValuedSGD,
       settledSGD,
       unsettledSGD,
       adjustmentSGD,
       isSettled,
     },
+    currencyRates,
     estimated: {
       count: estimatedCount,
       sgd: estimatedTotalSGD,
