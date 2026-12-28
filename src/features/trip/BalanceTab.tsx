@@ -12,6 +12,7 @@ import { Accordion } from '@/components/ui/MotionPrimitives';
 import {
   formatMoney,
   formatSGD,
+  toSGD,
   type Account,
   type Expense,
   type TripData,
@@ -57,7 +58,8 @@ export function BalanceTab({
 
   const owedEntries = Object.entries(ledger.group.owedLocal);
   const oweEntries = Object.entries(ledger.group.oweLocal);
-  const netEntries = Object.entries(ledger.group.netLocal);
+  const remainingEntries = Object.entries(ledger.group.remainingLocal);
+  const clearedEntries = Object.entries(ledger.group.clearedLocal);
   const showGroupPanel =
     trip.isGroupTrip ||
     owedEntries.length > 0 ||
@@ -65,7 +67,20 @@ export function BalanceTab({
     settlements.length > 0;
 
   const isAllSquare = ledger.group.isSettled && settlements.length === 0;
-  const isFriendsOwe = ledger.group.netValuedSGD.gt(0);
+  const isFriendsOwe = ledger.group.unsettledSGD.abs().gte('0.005')
+    ? ledger.group.unsettledSGD.gt(0)
+    : (remainingEntries[0]?.[1] ?? 0) > 0;
+  const remainingHasMixedSigns =
+    remainingEntries.some(([, m]) => m > 0) && remainingEntries.some(([, m]) => m < 0);
+
+  const sortedSettlements = useMemo(
+    () =>
+      [...settlements].sort((a, b) => {
+        if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+        return b.createdAt - a.createdAt;
+      }),
+    [settlements],
+  );
 
   const hasSources =
     ledger.sources.walletFunding.length > 0 ||
@@ -82,7 +97,7 @@ export function BalanceTab({
         sgd: ledger.spending.leftoverSGD,
       });
     }
-    if (!ledger.group.isSettled && ledger.group.unsettledSGD.abs().gte('0.005')) {
+    if (ledger.group.unsettledSGD.abs().gte('0.005')) {
       rows.push({
         id: 'unsettled',
         label: 'Unsettled group balance',
@@ -90,7 +105,7 @@ export function BalanceTab({
         signed: true,
       });
     }
-    if (ledger.group.isSettled && ledger.group.adjustmentSGD.abs().gte('0.005')) {
+    if (ledger.group.adjustmentSGD.abs().gte('0.005')) {
       rows.push({
         id: 'adjustment',
         label: 'Settlement FX difference',
@@ -137,14 +152,10 @@ export function BalanceTab({
                 <Button
                   variant={ledger.group.isSettled ? 'secondary' : 'soft'}
                   size="sm"
-                  onClick={() =>
-                    settlements.length > 0
-                      ? onOpenSheet({ mode: 'edit-settlement', settlement: settlements[0] })
-                      : onOpenSheet({ mode: 'new', tab: 'settlement' })
-                  }
+                  onClick={() => onOpenSheet({ mode: 'new', tab: 'settlement' })}
                   className="h-8 px-3 rounded-full"
                 >
-                  {settlements.length > 0 ? 'Edit settlement' : 'Settle up'}
+                  {ledger.group.isSettled ? 'Add settlement' : 'Settle up'}
                 </Button>
               </div>
 
@@ -161,6 +172,7 @@ export function BalanceTab({
                   <div>
                     <div className="text-sm font-extrabold">Settled</div>
                     <div className="text-xs opacity-90 font-amount">
+                      {settlements.length > 1 ? `${settlements.length} settlements · ` : ''}
                       {ledger.group.settledSGD.gte(0)
                         ? `Received ${formatSGD(ledger.group.settledSGD)}`
                         : `Paid ${formatSGD(ledger.group.settledSGD.abs())}`}
@@ -179,12 +191,16 @@ export function BalanceTab({
                       {isFriendsOwe ? 'Friends owe you' : 'You owe friends'}
                     </div>
                     <div className="font-amount text-base font-extrabold">
-                      {netEntries.length > 0
-                        ? netEntries
-                            .map(([c, minor]) => formatMoney(Math.abs(minor), c, { compact: true }))
+                      {remainingEntries.length > 0
+                        ? remainingEntries
+                            .map(([c, minor]) =>
+                              remainingHasMixedSigns
+                                ? `${minor > 0 ? '+' : '−'}${formatMoney(Math.abs(minor), c, { compact: true })}`
+                                : formatMoney(Math.abs(minor), c, { compact: true }),
+                            )
                             .join(' · ')
                         : formatSGD(ledger.group.unsettledSGD.abs())}
-                      {netEntries.length > 0 && (
+                      {remainingEntries.length > 0 && (
                         <span className="text-xs font-semibold opacity-80 ml-1.5">
                           (~{formatSGD(ledger.group.unsettledSGD.abs())})
                         </span>
@@ -194,6 +210,54 @@ export function BalanceTab({
                   <span className="w-9 h-9 rounded-xl bg-surface/60 flex items-center justify-center shrink-0">
                     <Handshake className="w-4 h-4" />
                   </span>
+                </div>
+              )}
+
+              {sortedSettlements.length > 0 && (
+                <div className="rounded-2xl bg-subtle/60 border border-border divide-y divide-border overflow-hidden">
+                  {sortedSettlements.map((s) => {
+                    const isRec = s.direction === 'received';
+                    const sgd = toSGD(s.amount, s.currency, trip.rates, s.rateOverride);
+                    const clearedText =
+                      s.cleared && s.cleared.length > 0
+                        ? s.cleared
+                            .map((item) =>
+                              formatMoney(Math.abs(item.amount), item.currency, { compact: true }),
+                            )
+                            .join(' · ')
+                        : null;
+                    const meta = [formatShortDate(s.date), clearedText, s.note]
+                      .filter(Boolean)
+                      .join(' · ');
+
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => onOpenSheet({ mode: 'edit-settlement', settlement: s })}
+                        className="w-full text-left px-3 py-2.5 flex items-center justify-between gap-2.5 hover:bg-subtle active:scale-[0.99] transition-[transform,background-color] cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">
+                            {isRec ? 'Received' : 'Paid'}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground truncate">{meta}</div>
+                        </div>
+                        <div className="text-right font-amount shrink-0">
+                          <div className={`text-xs font-bold ${isRec ? 'text-owed' : 'text-owe'}`}>
+                            {isRec ? '−' : '+'}
+                            {formatMoney(s.amount, s.currency)}
+                          </div>
+                          {!sgd.missingRate && s.currency !== 'SGD' && (
+                            <div className="text-[11px] text-muted-foreground">
+                              {isRec ? '−' : '+'}
+                              {formatSGD(sgd.sgd)}
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
@@ -239,6 +303,19 @@ export function BalanceTab({
                             : '0'}
                         </span>
                       </div>
+                      {clearedEntries.length > 0 && (
+                        <div className="flex justify-between gap-2">
+                          <span className="text-muted-foreground">Cleared balances</span>
+                          <span className="font-bold">
+                            {clearedEntries
+                              .map(
+                                ([c, minor]) =>
+                                  `${minor > 0 ? '+' : '−'}${formatMoney(Math.abs(minor), c, { compact: true })}`,
+                              )
+                              .join(' · ')}
+                          </span>
+                        </div>
+                      )}
                       {settlements.length > 0 && (
                         <div className="flex justify-between gap-2">
                           <span className="text-muted-foreground">Settled (net)</span>

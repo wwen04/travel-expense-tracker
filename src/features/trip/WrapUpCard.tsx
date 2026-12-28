@@ -156,7 +156,7 @@ export function WrapUpCard({ tripData, ledger, onOpenSheet }: WrapUpCardProps) {
             <div className="text-xs min-w-0">
               <div className="font-bold">Settle group balance</div>
               <div className="text-[11px] text-muted-foreground font-money">
-                {ledger.group.netValuedSGD.gte(0)
+                {ledger.group.unsettledSGD.gte(0)
                   ? `Friends owe ~${formatSGD(ledger.group.unsettledSGD.abs())}`
                   : `You owe ~${formatSGD(ledger.group.unsettledSGD.abs())}`}
               </div>

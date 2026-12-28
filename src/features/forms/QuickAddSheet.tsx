@@ -217,10 +217,9 @@ export function QuickAddSheet({
       )}
       {!isShowingWalletForm && target?.mode === 'new' && tab === 'settlement' && (
         <SettlementForm
-          key={tripData.settlements[0]?.id ?? 'new-settlement'}
+          key="new-settlement"
           tripData={tripData}
           ledger={ledger}
-          existing={tripData.settlements[0]}
           onDone={onClose}
         />
       )}

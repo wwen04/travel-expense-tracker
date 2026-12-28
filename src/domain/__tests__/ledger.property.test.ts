@@ -94,8 +94,17 @@ const tripDataArb: fc.Arbitrary<TripData> = fc
         direction: fc.constantFrom<'received' | 'paid'>('received', 'paid'),
         currency: HOME_CUR_ARB,
         amount: fc.integer({ min: 100, max: 50_000 }),
+        isLegacy: fc.boolean(),
+        cleared: fc.array(
+          fc.record({
+            currency: fc.constantFrom('SGD', 'MYR', 'VND', 'JPY', 'CNY', 'THB'),
+            sign: fc.constantFrom(-1, 1),
+            magnitude: fc.integer({ min: 100, max: 1_000_000 }),
+          }),
+          { minLength: 0, maxLength: 3 },
+        ),
       }),
-      { minLength: 0, maxLength: 2 },
+      { minLength: 0, maxLength: 3 },
     ),
   })
   .chain((base) => {
@@ -270,6 +279,14 @@ const tripDataArb: fc.Arbitrary<TripData> = fc
       direction: s.direction,
       amount: s.amount,
       currency: s.currency,
+      ...(s.isLegacy
+        ? {}
+        : {
+            cleared: s.cleared.map((c) => ({
+              currency: c.currency,
+              amount: c.sign * c.magnitude,
+            })),
+          }),
       createdAt: NOW + si,
       updatedAt: NOW + si,
     }));
@@ -339,6 +356,14 @@ describe('computeTripLedger reconciliation invariants (property-based)', () => {
           .plus(ledger.spending.leftoverSGD)
           .plus(groupDelta);
         expect(ledger.totalSGD.minus(totalFromSpending).abs().toNumber()).toBeLessThan(EPS);
+        // 5. unsettledSGD + adjustmentSGD === groupDelta (G - S)
+        expect(
+          ledger.group.unsettledSGD
+            .plus(ledger.group.adjustmentSGD)
+            .minus(groupDelta)
+            .abs()
+            .toNumber(),
+        ).toBeLessThan(EPS);
       }),
       { numRuns: 1000 },
     );

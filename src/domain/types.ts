@@ -125,6 +125,16 @@ export interface Expense {
   updatedAt: number;
 }
 
+export interface SettlementClearedItem {
+  currency: CurrencyCode;
+  /**
+   * Signed minor units of group balance cleared by this settlement:
+   * - positive: clears what friends owe us
+   * - negative: clears what we owe friends
+   */
+  amount: Minor;
+}
+
 export interface Settlement {
   id: ID;
   tripId: ID;
@@ -132,6 +142,12 @@ export interface Settlement {
   direction: 'received' | 'paid';
   amount: Minor;
   currency: HomeCurrency;
+  /**
+   * Per-currency group balances cleared by this settlement.
+   * Undefined indicates a legacy one-shot settlement (clears all open balances).
+   * An empty array indicates a pure adjustment settlement that clears no local balance.
+   */
+  cleared?: SettlementClearedItem[];
   rateOverride?: DecimalString;
   note?: string;
   createdAt: number;
@@ -237,14 +253,22 @@ export interface TripLedger {
   group: {
     owedLocal: Record<CurrencyCode, Minor>;
     oweLocal: Record<CurrencyCode, Minor>;
-    /** Net local balance per currency (owed - owe; positive = friends owe us, negative = we owe) */
+    /** Net local balance per currency from expenses (owed - owe; positive = friends owe us, negative = we owe) */
     netLocal: Record<CurrencyCode, Minor>;
+    /** Net local balance per currency cleared by settlements (positive = cleared owed-to-us, negative = cleared we-owe) */
+    clearedLocal: Record<CurrencyCode, Minor>;
+    /** Remaining unsettled local balance per currency (netLocal - clearedLocal; omitting zeroed currencies) */
+    remainingLocal: Record<CurrencyCode, Minor>;
+    /** Signed SGD valuation of each remaining currency in remainingLocal */
+    remainingValuedSGD: Record<CurrencyCode, Big>;
     netValuedSGD: Big;
     settledSGD: Big;
     unsettledSGD: Big;
     adjustmentSGD: Big;
     isSettled: boolean;
   };
+  /** Effective SGD per 1 major unit for known currencies in this trip (used for estimates & settlement previews) */
+  currencyRates: Record<CurrencyCode, Big>;
   estimated: {
     count: number;
     sgd: Big;

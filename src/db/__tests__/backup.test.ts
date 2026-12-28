@@ -126,6 +126,7 @@ describe('Dexie repo and JSON backup/restore', () => {
         direction: 'received',
         amount: 200,
         currency: 'SGD',
+        cleared: [{ currency: 'VND', amount: 2_000 }],
       },
       database,
     );
@@ -213,6 +214,8 @@ describe('Dexie repo and JSON backup/restore', () => {
       );
       expect(afterLedger.group.owedLocal).toEqual(beforeLedger.group.owedLocal);
       expect(afterLedger.group.oweLocal).toEqual(beforeLedger.group.oweLocal);
+      expect(afterLedger.group.clearedLocal).toEqual(beforeLedger.group.clearedLocal);
+      expect(afterLedger.group.remainingLocal).toEqual(beforeLedger.group.remainingLocal);
     } finally {
       await restoredDb.delete();
     }
