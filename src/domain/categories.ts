@@ -124,6 +124,12 @@ export const COMPUTED_BUCKETS: Record<ComputedBucket, ComputedBucketMeta> = {
     emoji: '💵',
     color: '#F59E0B',
   },
+  openingCash: {
+    id: 'openingCash',
+    label: 'Opening Cash',
+    emoji: '🎒',
+    color: '#64748B',
+  },
   unsettledGroup: {
     id: 'unsettledGroup',
     label: 'Unsettled Group Balance',
@@ -132,7 +138,7 @@ export const COMPUTED_BUCKETS: Record<ComputedBucket, ComputedBucketMeta> = {
   },
   settlementAdjustment: {
     id: 'settlementAdjustment',
-    label: 'Settlement FX Difference',
+    label: 'FX Difference',
     emoji: '⚖️',
     color: '#94A3B8',
   },

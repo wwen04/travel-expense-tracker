@@ -85,8 +85,19 @@ export function TripEditorSheet({
           ? Math.max(trip.unitSize + 1, trip.defaultGroupSize)
           : Math.max(trip.unitSize + 1, 4),
       );
-      setDefaultCurrency(trip.defaultCurrency ?? 'SGD');
-      setRates(Object.entries(trip.rates).map(([code, value]) => ({ code, value })));
+      const initialCurrency = (trip.defaultCurrency ?? 'SGD').toUpperCase();
+      setDefaultCurrency(initialCurrency);
+      const initialRates = Object.entries(trip.rates).map(([code, value]) => ({
+        code: code.toUpperCase(),
+        value,
+      }));
+      if (
+        initialCurrency !== 'SGD' &&
+        !initialRates.some((r) => r.code === initialCurrency)
+      ) {
+        initialRates.unshift({ code: initialCurrency, value: '' });
+      }
+      setRates(initialRates);
       setNotes(trip.notes ?? '');
     } else {
       setEmoji('✈️');
@@ -100,7 +111,10 @@ export function TripEditorSheet({
       setIsGroupTrip(false);
       setDefaultGroupSize(4);
       setDefaultCurrency('VND');
-      setRates([{ code: 'MYR', value: defaultMyrRate }]);
+      setRates([
+        { code: 'VND', value: '' },
+        { code: 'MYR', value: defaultMyrRate },
+      ]);
       setNotes('');
     }
     setConfirmDelete(false);
@@ -118,6 +132,22 @@ export function TripEditorSheet({
 
   function removePlace(idx: number) {
     setPlaces((prev) => prev.filter((_, i) => i !== idx));
+  }
+
+  function handleDefaultCurrencyChange(nextRaw: string) {
+    const prevCode = defaultCurrency.toUpperCase();
+    const nextCode = nextRaw.toUpperCase();
+    setDefaultCurrency(nextCode);
+    setRates((prev) => {
+      // Drop the previous default currency row if it was left blank (except MYR)
+      const cleaned = prev.filter(
+        (r) => !(r.code === prevCode && r.code !== 'MYR' && r.value.trim() === ''),
+      );
+      if (nextCode !== 'SGD' && !cleaned.some((r) => r.code === nextCode)) {
+        return [{ code: nextCode, value: '' }, ...cleaned];
+      }
+      return cleaned;
+    });
   }
 
   function handleAddRateRow() {
@@ -376,7 +406,7 @@ export function TripEditorSheet({
               <label className="text-xs font-bold text-muted-foreground">Default Currency</label>
               <Select
                 value={defaultCurrency}
-                onChange={(e) => setDefaultCurrency(e.target.value)}
+                onChange={(e) => handleDefaultCurrencyChange(e.target.value)}
                 wrapperClassName="w-full"
                 className="h-11 pl-3.5 rounded-2xl bg-subtle text-sm font-money font-bold focus:ring-2 focus:ring-primary"
               >
