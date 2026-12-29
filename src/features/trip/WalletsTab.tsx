@@ -150,9 +150,9 @@ export function WalletsTab({
         : 'Expected on hand';
 
   const rateText = ws.effectiveRatePerSGD
-    ? `1 SGD = ${ws.effectiveRatePerSGD.toFixed(ws.effectiveRatePerSGD.gte(100) ? 0 : 3)} ${wallet.currency}`
-    : wallet.openingBalance > 0 && ws.netCostSGD.eq(0)
-      ? 'Carried over (SGD 0)'
+    ? `1 SGD = ${ws.effectiveRatePerSGD.toFixed(ws.effectiveRatePerSGD.gte(100) ? 0 : 3)} ${wallet.currency}${ws.rateSource === 'fallback' ? ' · ref.' : ''}`
+    : wallet.openingBalance > 0
+      ? 'No rate set'
       : 'No exchange yet';
 
   const buyInMeta =

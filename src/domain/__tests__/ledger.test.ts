@@ -472,14 +472,14 @@ describe('computeTripLedger', () => {
     expectClose(ledger.spending.groundSGD, new Big('5.00'));
   });
 
-  it('values opening cash from an earlier trip at SGD 0 cost', () => {
+  it('values opening cash at fallback rate for Spending while keeping Trip Total at SGD 0', () => {
     const wallet: Wallet = {
       id: 'w-jpy',
       tripId: 'trip-jp',
       name: 'JPY Cash',
       kind: 'cash',
       currency: 'JPY',
-      openingBalance: 15_000, // carried over at SGD 0
+      openingBalance: 15_000, // carried over from an earlier trip
       createdAt: NOW,
       updatedAt: NOW,
     };
@@ -511,12 +511,192 @@ describe('computeTripLedger', () => {
     );
 
     expectClose(ledger.totalSGD, new Big(0));
-    expectClose(ledger.byCategory.food, new Big(0));
+    expectClose(ledger.byCategory.food, new Big(2_000).div(115));
+    expectClose(ledger.spending.openingSGD, new Big(15_000).div(115));
+    expectClose(ledger.spending.leftoverSGD, new Big(13_000).div(115));
     expect(ledger.wallets[0].expectedLocal).toBe(13_000);
+    expect(ledger.wallets[0].rateSource).toBe('fallback');
     expect(ledger.warnings).toHaveLength(0);
+    const sumAllBuckets = Object.values(ledger.byCategory).reduce((acc, v) => acc.plus(v), new Big(0));
+    expectClose(sumAllBuckets, ledger.totalSGD);
   });
 
-  it('preserves FX spread when a wallet is 100% converted back', () => {
+  it('excludes opening balance and convert-backs from wallet effective rate and handles extreme opening-only convert-back', () => {
+    // 1. Mixed opening (100 CNY) + fund (SGD 320 -> 1,600 CNY = 5.0 CNY/SGD)
+    const mixedWallet: Wallet = {
+      id: 'w-cny',
+      tripId: 'trip-cn',
+      name: 'CNY Cash',
+      kind: 'cash',
+      currency: 'CNY',
+      openingBalance: 10_000, // 100.00 CNY
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+
+    const mixedLedger = computeTripLedger(
+      {
+        trip: baseTrip({ id: 'trip-cn', rates: { MYR: '3.30', CNY: '5.50' } }),
+        wallets: [mixedWallet],
+        transfers: [
+          {
+            id: 'tr-1',
+            tripId: 'trip-cn',
+            walletId: 'w-cny',
+            date: '2026-12-18',
+            type: 'fund',
+            homeAmount: 32_000, // SGD 320
+            homeCurrency: 'SGD',
+            localAmount: 160_000, // 1,600.00 CNY -> 5.0 CNY/SGD (SGD 0.20/CNY)
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+        expenses: [
+          {
+            id: 'e-1',
+            tripId: 'trip-cn',
+            date: '2026-12-19',
+            category: 'food',
+            description: 'Hotpot',
+            currency: 'CNY',
+            share: 150_000, // 1,500 CNY -> SGD 300.00 (not diluted!)
+            paidBy: 'me',
+            payment: { method: 'wallet', walletId: 'w-cny', total: 150_000 },
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+        balanceChecks: [],
+        settlements: [],
+      },
+      ACCOUNTS,
+    );
+
+    expectClose(mixedLedger.wallets[0].effectiveRatePerSGD!, new Big(5));
+    expectClose(mixedLedger.byCategory.food, new Big(300));
+    expectClose(mixedLedger.spending.leftoverSGD, new Big(40)); // 200 CNY remaining
+    expectClose(mixedLedger.spending.openingSGD, new Big(20)); // 100 CNY opening
+    expectClose(mixedLedger.totalSGD, new Big(320)); // 300 + 40 - 20 = 320
+
+    // 2. Extreme case: opening-only wallet (1,000 CNY, 0 top-ups, trip rate 5.0 CNY/SGD),
+    // front 300 CNY for friend (200 CNY own share), receive SGD 61, convert back remaining 500 CNY -> SGD 97
+    const openingOnlyWallet: Wallet = {
+      id: 'w-open',
+      tripId: 'trip-cn',
+      name: 'CNY Carryover',
+      kind: 'cash',
+      currency: 'CNY',
+      openingBalance: 100_000, // 1,000.00 CNY
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+
+    const extremeLedger = computeTripLedger(
+      {
+        trip: baseTrip({ id: 'trip-cn', rates: { MYR: '3.30', CNY: '5.00' } }),
+        wallets: [openingOnlyWallet],
+        transfers: [
+          {
+            id: 'tr-cb',
+            tripId: 'trip-cn',
+            walletId: 'w-open',
+            date: '2026-12-22',
+            type: 'convertBack',
+            homeAmount: 9_700, // SGD 97.00
+            homeCurrency: 'SGD',
+            localAmount: 50_000, // 500.00 CNY
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+        expenses: [
+          {
+            id: 'e-dinner',
+            tripId: 'trip-cn',
+            date: '2026-12-19',
+            category: 'food',
+            description: 'Dinner',
+            currency: 'CNY',
+            share: 20_000, // 200 CNY -> SGD 40
+            paidBy: 'me',
+            payment: { method: 'wallet', walletId: 'w-open', total: 50_000 }, // 500 CNY (300 fronted)
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+        balanceChecks: [],
+        settlements: [
+          {
+            id: 'st-1',
+            tripId: 'trip-cn',
+            date: '2026-12-21',
+            direction: 'received',
+            amount: 6_100, // SGD 61.00
+            currency: 'SGD',
+            cleared: [{ currency: 'CNY', amount: 30_000 }],
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+      },
+      ACCOUNTS,
+    );
+
+    expectClose(extremeLedger.byCategory.food, new Big(40));
+    expectClose(extremeLedger.spending.openingSGD, new Big(200));
+    expectClose(extremeLedger.spending.leftoverSGD, new Big(0));
+    expectClose(extremeLedger.group.adjustmentSGD, new Big(-1)); // 60 - 61
+    expectClose(extremeLedger.fxDifferenceSGD, new Big(2)); // -1 settlement + 3 convertBack
+    expectClose(extremeLedger.totalSGD, new Big(-158)); // -97 convertBack - 61 received
+    const extremeBuckets = Object.values(extremeLedger.byCategory).reduce(
+      (acc, v) => acc.plus(v),
+      new Big(0),
+    );
+    expectClose(extremeBuckets, extremeLedger.totalSGD);
+
+    // 3. Fallback skips billed card taps and uses trip.rates when no funded wallet exists
+    const noWalletLedger = computeTripLedger(
+      {
+        trip: baseTrip({ id: 'trip-cn', rates: { MYR: '3.30', CNY: '5.00' } }),
+        wallets: [],
+        transfers: [],
+        expenses: [
+          {
+            id: 'e-card-markup',
+            tripId: 'trip-cn',
+            date: '2026-12-18',
+            category: 'shopping',
+            description: 'Card with bank FX markup',
+            currency: 'CNY',
+            share: 50_000, // 500 CNY
+            paidBy: 'me',
+            payment: { method: 'account', accountId: 'dbs', total: 50_000, billedAmount: 11_000 }, // SGD 110 (4.545)
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+          {
+            id: 'e-friend',
+            tripId: 'trip-cn',
+            date: '2026-12-19',
+            category: 'food',
+            description: 'Friend lunch',
+            currency: 'CNY',
+            share: 50_000, // 500 CNY -> should use trip.rates.CNY (5.00 -> SGD 100), NOT card markup
+            paidBy: 'friend',
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+        balanceChecks: [],
+        settlements: [],
+      },
+      ACCOUNTS,
+    );
+    expectClose(noWalletLedger.byCategory.food, new Big(100));
+  });
+
+  it('preserves FX spread in fxDifferenceSGD when a wallet is 100% converted back', () => {
     const rev: Wallet = {
       id: 'w-rev',
       tripId: 'trip-vn',
@@ -566,11 +746,13 @@ describe('computeTripLedger', () => {
     );
 
     expectClose(ledger.totalSGD, new Big(2));
-    expectClose(ledger.byCategory.leftover, new Big(2));
+    expectClose(ledger.byCategory.leftover, new Big(0));
+    expectClose(ledger.fxDifferenceSGD, new Big(2));
+    expectClose(ledger.byCategory.settlementAdjustment, new Big(2));
     expect(ledger.warnings).toHaveLength(0);
   });
 
-  it('tracks estimated foreign card taps and falls back through wallet -> billed -> trip rate', () => {
+  it('tracks estimated foreign card taps and falls back through wallet -> trip rate', () => {
     const ledger = computeTripLedger(
       {
         trip: baseTrip({ rates: { MYR: '3.30', CNY: '5.30' } }),

@@ -12,6 +12,7 @@ import {
   ShoppingBag,
   Ticket,
   Utensils,
+  Wallet,
   Wifi,
   type LucideIcon,
 } from 'lucide-react';
@@ -45,6 +46,7 @@ const BADGE_SPECS: Record<BadgeKind, BadgeSpec> = {
   misc: { Icon: Package, color: '#78716C', softBg: 'rgba(120, 113, 108, 0.14)' },
   unlogged: { Icon: Ghost, color: '#D97706', softBg: 'rgba(217, 119, 6, 0.14)' },
   leftover: { Icon: Scale, color: '#F59E0B', softBg: 'rgba(245, 158, 11, 0.14)' },
+  openingCash: { Icon: Wallet, color: '#64748B', softBg: 'rgba(100, 116, 139, 0.14)' },
   unsettledGroup: { Icon: Handshake, color: '#059669', softBg: 'rgba(5, 150, 105, 0.14)' },
   settlementAdjustment: { Icon: Scale, color: '#64748B', softBg: 'rgba(100, 116, 139, 0.14)' },
   exchange: { Icon: ArrowLeftRight, color: '#0E6BA8', softBg: 'rgba(14, 107, 168, 0.14)' },

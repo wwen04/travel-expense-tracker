@@ -55,6 +55,7 @@ function initByCategory(): Record<CategoryId | ComputedBucket, Big> {
   }
   rec.unlogged = ZERO;
   rec.leftover = ZERO;
+  rec.openingCash = ZERO;
   rec.unsettledGroup = ZERO;
   rec.settlementAdjustment = ZERO;
   return rec;
@@ -121,17 +122,26 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
   }
 
   // ---------------------------------------------------------------------------
-  // Pass 1: Compute per-wallet state and effective rates
+  // Pass 1A: Compute per-wallet local balances and buy-in funding
+  // (Opening balance and convert-backs are excluded from effective rate)
   // ---------------------------------------------------------------------------
-  const walletCalcs = new Map<ID, InternalWalletCalc>();
-  const walletStates: WalletState[] = [];
-  const walletFundingSources: TripLedger['sources']['walletFunding'] = [];
+  interface WalletRaw {
+    wallet: TripData['wallets'][number];
+    fundedSGD: Big;
+    convertedBackSGD: Big;
+    netCostSGD: Big;
+    fundedLocal: Minor;
+    convertedBackLocal: Minor;
+    netLocalAcquired: Minor;
+    spentLocal: Minor;
+    expectedLocal: Minor;
+    unloggedLocal: Minor;
+    remainingLocal: Minor;
+    lastCheck: BalanceCheck | null;
+  }
 
-  let totalWalletNetCostSGD = ZERO;
-  let totalUnloggedSGD = ZERO;
-  let totalLeftoverSGD = ZERO;
-
-  // Aggregate per-currency wallet cost/units for fallback rate chain
+  const walletRaws: WalletRaw[] = [];
+  // Aggregate per-currency buy-in cost/units for fallback rate chain (funded only)
   const walletAggByCurrency = new Map<CurrencyCode, { costSGD: Big; localMinor: Minor }>();
 
   for (const wallet of wallets) {
@@ -165,6 +175,15 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
 
     const netCostSGD = fundedSGD.minus(convertedBackSGD);
     const netLocalAcquired = wallet.openingBalance + fundedLocal - convertedBackLocal;
+
+    if (netLocalAcquired < 0) {
+      warnings.push({
+        code: 'negative_wallet_funding',
+        message: `Wallet "${wallet.name}" has negative net acquired balance`,
+        entityId: wallet.id,
+        currency: wallet.currency,
+      });
+    }
 
     let spentLocal = 0;
     for (const e of wExpenses) {
@@ -214,44 +233,15 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
       remainingLocal = expectedLocal - unloggedLocal;
     }
 
-    let sgdPerMinor = ZERO;
-    let sgdPerLocalUnit: Big | null = null;
-    let effectiveRatePerSGD: Big | null = null;
-    let unloggedSGD = ZERO;
-    let leftoverSGD = ZERO;
-
-    if (netLocalAcquired > 0) {
-      sgdPerMinor = netCostSGD.div(netLocalAcquired);
-      sgdPerLocalUnit = sgdPerMinor.times(minorFactor(wallet.currency));
-      if (netCostSGD.gt(0)) {
-        effectiveRatePerSGD = fromMinor(netLocalAcquired, wallet.currency).div(netCostSGD);
-      }
-      unloggedSGD = sgdPerMinor.times(unloggedLocal);
-      leftoverSGD = sgdPerMinor.times(remainingLocal);
-
+    if (fundedLocal > 0 && fundedSGD.gt(0)) {
       const cur = wallet.currency.toUpperCase();
       const agg = walletAggByCurrency.get(cur) ?? { costSGD: ZERO, localMinor: 0 };
-      agg.costSGD = agg.costSGD.plus(netCostSGD);
-      agg.localMinor += netLocalAcquired;
+      agg.costSGD = agg.costSGD.plus(fundedSGD);
+      agg.localMinor += fundedLocal;
       walletAggByCurrency.set(cur, agg);
-    } else {
-      if (netLocalAcquired < 0) {
-        warnings.push({
-          code: 'negative_wallet_funding',
-          message: `Wallet "${wallet.name}" has negative net acquired balance`,
-          entityId: wallet.id,
-          currency: wallet.currency,
-        });
-      }
-      // Preserves exact FX spread (e.g. funded then 100% converted back) in leftoverSGD
-      leftoverSGD = netCostSGD;
     }
 
-    totalWalletNetCostSGD = totalWalletNetCostSGD.plus(netCostSGD);
-    totalUnloggedSGD = totalUnloggedSGD.plus(unloggedSGD);
-    totalLeftoverSGD = totalLeftoverSGD.plus(leftoverSGD);
-
-    const state: WalletState = {
+    walletRaws.push({
       wallet,
       fundedSGD,
       convertedBackSGD,
@@ -260,23 +250,10 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
       convertedBackLocal,
       netLocalAcquired,
       spentLocal,
-      sgdPerLocalUnit,
-      effectiveRatePerSGD,
       expectedLocal,
       unloggedLocal,
       remainingLocal,
-      unloggedSGD,
-      leftoverSGD,
       lastCheck,
-    };
-
-    walletStates.push(state);
-    walletCalcs.set(wallet.id, { state, sgdPerMinor });
-    walletFundingSources.push({
-      walletId: wallet.id,
-      fundedSgd: fundedSGD,
-      convertedBackSgd: convertedBackSGD,
-      netSgd: netCostSGD,
     });
   }
 
@@ -284,50 +261,15 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
   // Pass 2: Build fallback currency rates (SGD per 1 major unit)
   // Order:
   //   1) SGD -> 1
-  //   2) Expense rateOverride
-  //   3) Weighted average of wallets in that currency
-  //   4) Weighted average of billed foreign-currency account payments in that currency
-  //   5) trip.rates[currency]
-  //   6) Missing rate warning -> 0
+  //   2) Per-record rateOverride
+  //   3) Weighted average buy-in rate of funded wallets in that currency
+  //   4) trip.rates[currency]
+  //   5) Missing rate warning -> 0
   // ---------------------------------------------------------------------------
   const walletRateByCurrency = new Map<CurrencyCode, Big>();
   for (const [cur, agg] of walletAggByCurrency.entries()) {
-    if (agg.localMinor > 0) {
+    if (agg.localMinor > 0 && agg.costSGD.gt(0)) {
       walletRateByCurrency.set(cur, agg.costSGD.div(fromMinor(agg.localMinor, cur)));
-    }
-  }
-
-  const billedAggByCurrency = new Map<CurrencyCode, { sgd: Big; localMinor: Minor }>();
-  for (const e of expenses) {
-    if (e.paidBy === 'me' && e.payment?.method === 'account') {
-      const acct = accountsById.get(e.payment.accountId);
-      const cur = e.currency.toUpperCase();
-      if (
-        acct &&
-        cur !== acct.billingCurrency &&
-        e.payment.billedAmount !== undefined &&
-        e.payment.total > 0
-      ) {
-        const res = toSGD(
-          e.payment.billedAmount,
-          acct.billingCurrency,
-          trip.rates,
-          e.rateOverride,
-        );
-        if (!res.missingRate) {
-          const agg = billedAggByCurrency.get(cur) ?? { sgd: ZERO, localMinor: 0 };
-          agg.sgd = agg.sgd.plus(res.sgd);
-          agg.localMinor += e.payment.total;
-          billedAggByCurrency.set(cur, agg);
-        }
-      }
-    }
-  }
-
-  const billedRateByCurrency = new Map<CurrencyCode, Big>();
-  for (const [cur, agg] of billedAggByCurrency.entries()) {
-    if (agg.localMinor > 0) {
-      billedRateByCurrency.set(cur, agg.sgd.div(fromMinor(agg.localMinor, cur)));
     }
   }
 
@@ -350,10 +292,6 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
     const fromWallets = walletRateByCurrency.get(cur);
     if (fromWallets) {
       return fromWallets;
-    }
-    const fromBilled = billedRateByCurrency.get(cur);
-    if (fromBilled) {
-      return fromBilled;
     }
     const fromTrip = getTripSgdPerUnit(cur, trip.rates);
     if (fromTrip) {
@@ -380,6 +318,111 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
       currency: cur,
     });
     return ZERO;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pass 1B: Finalize per-wallet SGD valuations using buy-in or fallback rate
+  // ---------------------------------------------------------------------------
+  const walletCalcs = new Map<ID, InternalWalletCalc>();
+  const walletStates: WalletState[] = [];
+  const walletFundingSources: TripLedger['sources']['walletFunding'] = [];
+
+  let totalWalletNetCostSGD = ZERO;
+  let totalOpeningSGD = ZERO;
+  let totalUnloggedSGD = ZERO;
+  let totalLeftoverSGD = ZERO;
+  let totalConvertBackFxSGD = ZERO;
+
+  for (const raw of walletRaws) {
+    const {
+      wallet,
+      fundedSGD,
+      convertedBackSGD,
+      netCostSGD,
+      fundedLocal,
+      convertedBackLocal,
+      netLocalAcquired,
+      spentLocal,
+      expectedLocal,
+      unloggedLocal,
+      remainingLocal,
+      lastCheck,
+    } = raw;
+
+    let sgdPerMinor = ZERO;
+    let sgdPerLocalUnit: Big | null = null;
+    let effectiveRatePerSGD: Big | null = null;
+    let rateSource: WalletState['rateSource'] = 'none';
+
+    if (fundedLocal > 0) {
+      sgdPerMinor = fundedSGD.div(fundedLocal);
+      sgdPerLocalUnit = sgdPerMinor.times(minorFactor(wallet.currency));
+      if (fundedSGD.gt(0)) {
+        effectiveRatePerSGD = fromMinor(fundedLocal, wallet.currency).div(fundedSGD);
+      }
+      rateSource = 'buyIn';
+    } else {
+      const cur = wallet.currency.toUpperCase();
+      const fallbackRate = lookupSgdPerUnit(cur);
+      if (fallbackRate && fallbackRate.gt(0)) {
+        sgdPerLocalUnit = fallbackRate;
+        sgdPerMinor = fallbackRate.div(minorFactor(cur));
+        effectiveRatePerSGD = new Big(1).div(fallbackRate);
+        rateSource = 'fallback';
+      } else if (wallet.openingBalance > 0 || spentLocal !== 0 || convertedBackLocal > 0) {
+        if (!warnedMissingRateCurrencies.has(cur)) {
+          warnedMissingRateCurrencies.add(cur);
+          warnings.push({
+            code: 'missing_rate',
+            message: `Missing exchange rate for ${cur} wallet "${wallet.name}"`,
+            entityId: wallet.id,
+            currency: cur,
+          });
+        }
+      }
+    }
+
+    const openingSGD = sgdPerMinor.times(wallet.openingBalance);
+    const unloggedSGD = sgdPerMinor.times(unloggedLocal);
+    const leftoverSGD = sgdPerMinor.times(remainingLocal);
+    const convertBackFxSGD = sgdPerMinor.times(convertedBackLocal).minus(convertedBackSGD);
+
+    totalWalletNetCostSGD = totalWalletNetCostSGD.plus(netCostSGD);
+    totalOpeningSGD = totalOpeningSGD.plus(openingSGD);
+    totalUnloggedSGD = totalUnloggedSGD.plus(unloggedSGD);
+    totalLeftoverSGD = totalLeftoverSGD.plus(leftoverSGD);
+    totalConvertBackFxSGD = totalConvertBackFxSGD.plus(convertBackFxSGD);
+
+    const state: WalletState = {
+      wallet,
+      fundedSGD,
+      convertedBackSGD,
+      netCostSGD,
+      fundedLocal,
+      convertedBackLocal,
+      netLocalAcquired,
+      spentLocal,
+      sgdPerLocalUnit,
+      effectiveRatePerSGD,
+      rateSource,
+      expectedLocal,
+      unloggedLocal,
+      remainingLocal,
+      openingSGD,
+      unloggedSGD,
+      leftoverSGD,
+      convertBackFxSGD,
+      lastCheck,
+    };
+
+    walletStates.push(state);
+    walletCalcs.set(wallet.id, { state, sgdPerMinor });
+    walletFundingSources.push({
+      walletId: wallet.id,
+      fundedSgd: fundedSGD,
+      convertedBackSgd: convertedBackSGD,
+      netSgd: netCostSGD,
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -659,8 +702,9 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
     adjustmentSGD = groupDeltaSGD.minus(unsettledSGD);
   }
 
+  const fxDifferenceSGD = adjustmentSGD.plus(totalConvertBackFxSGD);
   byCategory.unsettledGroup = unsettledSGD;
-  byCategory.settlementAdjustment = adjustmentSGD;
+  byCategory.settlementAdjustment = fxDifferenceSGD;
 
   // Collect resolved SGD-per-unit rates for UI previews (e.g. SettlementForm)
   const currencyRates: Record<CurrencyCode, Big> = {};
@@ -668,7 +712,6 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
     'SGD',
     ...Object.keys(trip.rates).map((c) => c.toUpperCase()),
     ...walletRateByCurrency.keys(),
-    ...billedRateByCurrency.keys(),
     ...Object.keys(netLocal),
     ...Object.keys(clearedLocal),
   ]);
@@ -687,6 +730,7 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
   // ---------------------------------------------------------------------------
   byCategory.unlogged = totalUnloggedSGD;
   byCategory.leftover = totalLeftoverSGD;
+  byCategory.openingCash = totalOpeningSGD.neg();
 
   const bookingsSGD = byCategory.flights.plus(byCategory.accommodation);
   const groundByCategory = {} as Record<GroundCategoryId | 'unlogged', Big>;
@@ -739,6 +783,7 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
       bookingsSGD,
       unloggedSGD: totalUnloggedSGD,
       leftoverSGD: totalLeftoverSGD,
+      openingSGD: totalOpeningSGD,
       spentSoFarSGD,
     },
     wallets: walletStates,
@@ -761,6 +806,7 @@ export function computeTripLedger(input: TripData, accounts: Account[]): TripLed
       adjustmentSGD,
       isSettled,
     },
+    fxDifferenceSGD,
     currencyRates,
     estimated: {
       count: estimatedCount,

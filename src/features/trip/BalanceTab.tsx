@@ -97,6 +97,14 @@ export function BalanceTab({
         sgd: ledger.spending.leftoverSGD,
       });
     }
+    if (ledger.spending.openingSGD.abs().gte('0.005')) {
+      rows.push({
+        id: 'opening',
+        label: 'Opening cash carried in',
+        sgd: ledger.spending.openingSGD.neg(),
+        signed: true,
+      });
+    }
     if (ledger.group.unsettledSGD.abs().gte('0.005')) {
       rows.push({
         id: 'unsettled',
@@ -105,16 +113,22 @@ export function BalanceTab({
         signed: true,
       });
     }
-    if (ledger.group.adjustmentSGD.abs().gte('0.005')) {
+    if (ledger.fxDifferenceSGD.abs().gte('0.005')) {
       rows.push({
         id: 'adjustment',
-        label: 'Settlement FX difference',
-        sgd: ledger.group.adjustmentSGD,
+        label: 'FX difference',
+        sgd: ledger.fxDifferenceSGD,
         signed: true,
       });
     }
     return rows;
-  }, [isDone, ledger.spending.leftoverSGD, ledger.group]);
+  }, [
+    isDone,
+    ledger.spending.leftoverSGD,
+    ledger.spending.openingSGD,
+    ledger.group.unsettledSGD,
+    ledger.fxDifferenceSGD,
+  ]);
 
   return (
     <div className="space-y-4">

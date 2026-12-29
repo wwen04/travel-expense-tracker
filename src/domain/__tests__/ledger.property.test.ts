@@ -314,7 +314,7 @@ describe('computeTripLedger reconciliation invariants (property-based)', () => {
         const ledger = computeTripLedger(tripData, ACCOUNTS);
 
         // 1. Core identity:
-        // Trip total === sum(shareSGD) + unlogged + leftover + (G - S)
+        // Trip total === sum(shareSGD) + unlogged + leftover - opening + unsettled + fxDifferenceSGD
         const sumShares = Object.values(ledger.expenseValuations).reduce(
           (acc, v) => acc.plus(v.shareSGD),
           new Big(0),
@@ -323,7 +323,9 @@ describe('computeTripLedger reconciliation invariants (property-based)', () => {
         const rhs = sumShares
           .plus(ledger.byCategory.unlogged)
           .plus(ledger.byCategory.leftover)
-          .plus(groupDelta);
+          .minus(ledger.spending.openingSGD)
+          .plus(ledger.group.unsettledSGD)
+          .plus(ledger.fxDifferenceSGD);
 
         expect(ledger.totalSGD.minus(rhs).abs().toNumber()).toBeLessThan(EPS);
 
@@ -349,12 +351,15 @@ describe('computeTripLedger reconciliation invariants (property-based)', () => {
           .minus(ledger.sources.settlements.receivedSgd);
         expect(ledger.totalSGD.minus(sourcesTotal).abs().toNumber()).toBeLessThan(EPS);
 
-        // 4. bookingsSGD + groundSGD === spentSoFarSGD, and spentSoFarSGD + leftoverSGD + groupDelta === totalSGD
+        // 4. bookingsSGD + groundSGD === spentSoFarSGD, and
+        //    spentSoFarSGD + leftoverSGD - openingSGD + unsettledSGD + fxDifferenceSGD === totalSGD
         const spentCheck = ledger.spending.bookingsSGD.plus(ledger.spending.groundSGD);
         expect(ledger.spending.spentSoFarSGD.minus(spentCheck).abs().toNumber()).toBeLessThan(EPS);
         const totalFromSpending = ledger.spending.spentSoFarSGD
           .plus(ledger.spending.leftoverSGD)
-          .plus(groupDelta);
+          .minus(ledger.spending.openingSGD)
+          .plus(ledger.group.unsettledSGD)
+          .plus(ledger.fxDifferenceSGD);
         expect(ledger.totalSGD.minus(totalFromSpending).abs().toNumber()).toBeLessThan(EPS);
         // 5. unsettledSGD + adjustmentSGD === groupDelta (G - S)
         expect(

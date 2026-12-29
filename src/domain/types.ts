@@ -26,6 +26,7 @@ export type GroundCategoryId = Exclude<CategoryId, 'flights' | 'accommodation'>;
 export type ComputedBucket =
   | 'unlogged'
   | 'leftover'
+  | 'openingCash'
   | 'unsettledGroup'
   | 'settlementAdjustment';
 
@@ -182,15 +183,19 @@ export interface WalletState {
   convertedBackLocal: Minor;
   netLocalAcquired: Minor;
   spentLocal: Minor;
-  /** SGD per 1 major unit of wallet.currency (null if netLocalAcquired <= 0) */
+  /** SGD per 1 major unit of wallet.currency (buy-in rate or fallback; null if unknown) */
   sgdPerLocalUnit: Big | null;
-  /** Local major units per 1 SGD (null if netCostSGD <= 0 or netLocalAcquired <= 0) */
+  /** Local major units per 1 SGD (null if unknown or zero cost) */
   effectiveRatePerSGD: Big | null;
+  /** How this wallet's rate was determined */
+  rateSource: 'buyIn' | 'fallback' | 'none';
   expectedLocal: Minor;
   unloggedLocal: Minor;
   remainingLocal: Minor;
+  openingSGD: Big;
   unloggedSGD: Big;
   leftoverSGD: Big;
+  convertBackFxSGD: Big;
   lastCheck: BalanceCheck | null;
 }
 
@@ -230,6 +235,8 @@ export interface TripSpending {
   unloggedSGD: Big;
   /** Remaining / leftover cash in wallets (SGD) */
   leftoverSGD: Big;
+  /** Carried-over opening cash in wallets (SGD, positive magnitude; subtracted in reconciliation) */
+  openingSGD: Big;
   /** Total spent so far: bookings + ground (all shares + unlogged cash, excluding cash on hand) */
   spentSoFarSGD: Big;
 }
@@ -267,6 +274,8 @@ export interface TripLedger {
     adjustmentSGD: Big;
     isSettled: boolean;
   };
+  /** Combined FX difference from settlements and wallet convert-backs */
+  fxDifferenceSGD: Big;
   /** Effective SGD per 1 major unit for known currencies in this trip (used for estimates & settlement previews) */
   currencyRates: Record<CurrencyCode, Big>;
   estimated: {
